@@ -28,6 +28,7 @@ import org.yasvara.laras.ui.components.EntryRow
 import org.yasvara.laras.ui.components.GroupBadge
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasNavRow
+import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.connectivity.ConnectivityExperiments
@@ -35,6 +36,8 @@ import org.yasvara.laras.ui.connectivity.ConnectivitySection
 import org.yasvara.laras.ui.integrity.IntegritySection
 import org.yasvara.laras.ui.keyboard.KeyboardSection
 import org.yasvara.laras.ui.lab.LabSection
+import org.yasvara.laras.ui.preview.DeviceState
+import org.yasvara.laras.ui.studio.StyleHubSection
 import org.yasvara.laras.ui.superuser.SuperuserSection
 
 private data class NavLink(val title: Int, val summary: Int, val route: Route)
@@ -43,13 +46,14 @@ private data class NavLink(val title: Int, val summary: Int, val route: Route)
 fun GroupScreen(
     group: SystemGroup,
     prefs: PrefSnapshot,
+    device: DeviceState,
     viewModel: LarasViewModel,
     onOpen: (Route) -> Unit,
     onBack: () -> Unit,
 ) {
     val links = navLinksFor(group)
-    // INTEGRITY leads directly with its own expressive Hero card; skip redundant tall badge header.
-    val hasOwnHero = group == SystemGroup.INTEGRITY
+    // INTEGRITY and STYLE lead directly with their own expressive Hero/Bento layout.
+    val hasOwnHero = group == SystemGroup.INTEGRITY || group == SystemGroup.STYLE
 
     Page(stringResource(group.title), onBack) {
         if (!hasOwnHero) {
@@ -97,6 +101,9 @@ fun GroupScreen(
             }
         }
         when (group) {
+            SystemGroup.STYLE -> item(key = "style_hub") {
+                StyleHubSection(prefs = prefs, device = device, onOpen = onOpen)
+            }
             SystemGroup.INTEGRITY -> item(key = "integrity") {
                 IntegritySection(onOpenTargets = { onOpen(Route.TargetApps) })
             }
@@ -129,9 +136,7 @@ fun GroupScreen(
 }
 
 private fun navLinksFor(group: SystemGroup): List<NavLink> = when (group) {
-    SystemGroup.STYLE -> listOf(
-        NavLink(R.string.color_title, R.string.color_entry_summary, Route.Color),
-    )
+    SystemGroup.STYLE -> emptyList()
     SystemGroup.APPS -> listOf(
         NavLink(R.string.pasang_title, R.string.pasang_entry_summary, Route.Pasang),
         NavLink(R.string.updates_title, R.string.updates_entry_summary, Route.AppUpdates()),

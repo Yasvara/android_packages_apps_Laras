@@ -14,10 +14,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,28 +29,37 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -56,16 +68,22 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import com.android.internal.R as InternalR
 import com.android.internal.policy.SystemBarUtils
 import org.yasvara.laras.R
+import org.yasvara.laras.catalog.ClockPhaseMode
 import org.yasvara.laras.catalog.Element
 import org.yasvara.laras.catalog.Prefs
 import org.yasvara.laras.data.PrefSnapshot
+import org.yasvara.laras.data.theme.YasThemeJson
 import org.yasvara.laras.ui.theme.emphasized
 
 /**
@@ -82,19 +100,39 @@ fun LockPreview(
     selected: Element?,
     onSelect: (Element?) -> Unit,
     modifier: Modifier = Modifier,
+    fullScreen: Boolean = false,
+    notifOffsetYDp: Float = 0f,
+    onTapUdfps: (() -> Unit)? = null,
 ) {
     val renderer = LocalKeyguardRenderer.current
     // As on the real lock screen, waiting notifications keep the clock small.
     val showNotifications = view == LockView.NOTIFICATIONS && prefs[Prefs.lockNotifications]
-    val dynamicClock = prefs[Prefs.largeClock] && !showNotifications
-    SideEffect { renderer.setDynamicClock(dynamicClock) }
+    val phaseMode = prefs[Prefs.largeClock]
+    val dynamicClock =
+        phaseMode == ClockPhaseMode.VERTICAL_ONLY ||
+            (phaseMode == ClockPhaseMode.AUTO && !showNotifications)
+    SideEffect {
+        renderer.setClockSizeMode(
+            when {
+                phaseMode == ClockPhaseMode.VERTICAL_ONLY -> KeyguardRenderer.CLOCK_SIZE_LARGE
+                dynamicClock -> KeyguardRenderer.CLOCK_SIZE_DYNAMIC
+                else -> KeyguardRenderer.CLOCK_SIZE_SMALL
+            }
+        )
+    }
 
     val metrics = rememberKeyguardMetrics()
-    val corner = with(LocalDensity.current) { CanvasCorner.toPx() }
+    val cornerDp = if (fullScreen) 0.dp else CanvasCorner
+    val corner = with(LocalDensity.current) { cornerDp.toPx() }
+    val udfps = remember(prefs[Prefs.theme]) { YasThemeJson.readSection(prefs[Prefs.theme], "udfps") }
+    val udfpsIcon = udfps.optString("icon", "aosp")
+    val udfpsAnim = udfps.optString("animation", "none")
+
     // Anywhere outside an element stands for the surface as a whole.
     val canvasTap = remember { MutableInteractionSource() }
     BoxWithConstraints(
-        modifier.clip(RoundedCornerShape(CanvasCorner))
+        modifier
+            .then(if (fullScreen) Modifier else Modifier.clip(RoundedCornerShape(cornerDp)))
             .clickable(canvasTap, indication = null) { onSelect(Element.LOCK_WALLPAPER) }
     ) {
         val scale = constraints.maxWidth / device.displaySize.width.toFloat()
@@ -110,24 +148,49 @@ fun LockPreview(
             CompositionLocalProvider(LocalCanvasScale provides scale) {
                 // SystemUI reports where notifications start once it has laid the preview out.
                 val notificationTop = renderer.notificationTop?.let { with(LocalDensity.current) { it.toDp() } }
-                Column(Modifier.fillMaxSize()) {
-                    // The status bar belongs to the notification shade, where all of it shows.
-                    Spacer(Modifier.fillMaxWidth().height(metrics.statusBar))
-                    Spacer(
-                        Modifier.fillMaxWidth()
-                            .then(
-                                if (dynamicClock || notificationTop == null) Modifier.weight(1f)
-                                else Modifier.height(notificationTop - metrics.statusBar)
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        // The status bar belongs to the notification shade, where all of it shows.
+                        Spacer(Modifier.fillMaxWidth().height(metrics.statusBar))
+                        val clockTargetMod =
+                            Modifier.fillMaxWidth()
+                                .then(
+                                    if (dynamicClock || notificationTop == null) Modifier.weight(1f)
+                                    else Modifier.height(notificationTop - metrics.statusBar)
+                                )
+                        Spacer(
+                            if (fullScreen) clockTargetMod
+                            else clockTargetMod.target(Element.LOCK_CLOCK, selected, onSelect)
+                        )
+                        if (notificationTop != null && view == LockView.NOTIFICATIONS) {
+                            Notifications(
+                                shown = showNotifications,
+                                private = prefs[Prefs.lockPrivateNotifications],
+                                hintWhenHidden = selected == Element.LOCK_NOTIFICATIONS,
+                                metrics = metrics,
+                                modifier =
+                                    Modifier.graphicsLayer {
+                                            translationY = notifOffsetYDp * density
+                                        }
+                                        .then(
+                                            if (fullScreen) Modifier
+                                            else Modifier.target(Element.LOCK_NOTIFICATIONS, selected, onSelect)
+                                        ),
                             )
-                            .target(Element.LOCK_CLOCK, selected, onSelect)
-                    )
-                    if (notificationTop != null && view == LockView.NOTIFICATIONS) {
-                        Notifications(
-                            shown = showNotifications,
-                            private = prefs[Prefs.lockPrivateNotifications],
-                            hintWhenHidden = selected == Element.LOCK_NOTIFICATIONS,
-                            metrics = metrics,
-                            modifier = Modifier.target(Element.LOCK_NOTIFICATIONS, selected, onSelect),
+                        }
+                    }
+
+                    // Transparent 1:1 tap target over SystemUI's REAL hardware-sized UDFPS sensor
+                    // rendered inside KeyguardPreviewRenderer (exact sensorBounds: 70dp @ bottom=50dp).
+                    // Zero duplicate fake circle or border — what you see IS SystemUI's real UDFPS!
+                    if (fullScreen && onTapUdfps != null) {
+                        Box(
+                            modifier =
+                                Modifier.align(Alignment.BottomCenter)
+                                    .padding(bottom = 50.dp)
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onTapUdfps.invoke() }
                         )
                     }
                 }
@@ -272,41 +335,89 @@ private fun Notifications(
     }
 }
 
-/** An example notification, laid out and coloured like SystemUI's lock screen rows. */
+/** 1:1 SystemUI lock screen notification row + compact overflow shelf matching AOSP/Yasvara. */
 @Composable
 private fun NotificationCard(private: Boolean, metrics: KeyguardMetrics) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.padding(horizontal = metrics.notificationMargin).fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.notificationCorner))
-            .background(metrics.notificationBackground)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier = Modifier.padding(horizontal = metrics.notificationMargin).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(colors.primary),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(metrics.notificationCorner))
+                .background(metrics.notificationBackground)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(20.dp),
-                tint = colors.onPrimary,
-            )
-        }
-        Column(Modifier.padding(start = 16.dp)) {
-            Text(
-                stringResource(R.string.preview_notification_title),
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = metrics.notificationTitle,
-            )
-            AnimatedContent(private, label = "private") { show ->
-                Text(
-                    stringResource(
-                        if (show) R.string.preview_notification_body else R.string.preview_notification_hidden
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = metrics.notificationText,
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(colors.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.Chat,
+                    null,
+                    Modifier.size(21.dp),
+                    tint = colors.onPrimary,
                 )
             }
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.preview_notification_title),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        fontWeight = FontWeight.SemiBold,
+                        color = metrics.notificationTitle,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "· now",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = metrics.notificationText,
+                        maxLines = 1,
+                    )
+                }
+                AnimatedContent(private, label = "private") { show ->
+                    Text(
+                        stringResource(
+                            if (show) R.string.preview_notification_body else R.string.preview_notification_hidden
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = metrics.notificationText,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Box(
+                Modifier.size(24.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHighest.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    null,
+                    Modifier.size(16.dp),
+                    tint = metrics.notificationTitle,
+                )
+            }
+        }
+        // Compact notification shelf pill (exact match to SystemUI NotificationShelf on Lock Screen)
+        Row(
+            modifier =
+                Modifier.height(46.dp)
+                    .clip(CircleShape)
+                    .background(metrics.notificationBackground)
+                    .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(15.dp), tint = metrics.notificationTitle)
+            Icon(Icons.Rounded.Notifications, null, Modifier.size(15.dp), tint = metrics.notificationTitle)
+            Icon(Icons.Rounded.Usb, null, Modifier.size(15.dp), tint = metrics.notificationTitle.copy(alpha = 0.78f))
         }
     }
 }

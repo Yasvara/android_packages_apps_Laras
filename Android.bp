@@ -84,12 +84,17 @@ android_app {
         "yasvara-kait-ipc",
         // Pasang lazy In-OS Live CoW OTA daemon AIDL Java stub (vendor/yasvara/pasang).
         "yasvara.pasang-java",
+        // Pantau lock-free memfd telemetry daemon AIDL Java stub (vendor/yasvara/pantau).
+        "yasvara.pantau-java",
         // Samar's map: MapLibre Native (vendor/yasvara/prebuilts/maplibre).
         "yasvara-maplibre",
     ],
     use_embedded_native_libs: true,
-    // The filter list compiler (vendor/yasvara/saring).
-    jni_libs: ["libsaring_jni"],
+    // Native Rust validators: saring filter compiler & theme-core asset validator.
+    jni_libs: [
+        "libsaring_jni",
+        "libyasvara_theme_jni",
+    ],
 
     kotlincflags: ["-Xjvm-default=all"],
 }

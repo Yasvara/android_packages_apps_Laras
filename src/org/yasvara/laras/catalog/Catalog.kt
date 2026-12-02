@@ -42,6 +42,9 @@ enum class AmPmStyle(override val value: Int, override val label: Int) : ChoiceO
 /** Lineage's battery styles (0-3) and Yasvara's (100 up), in picker order. */
 enum class BatteryStyle(override val value: Int, override val label: Int) : ChoiceOption {
     ICON(0, R.string.option_icon),
+    HYPEROS4(104, R.string.option_battery_hyperos4),
+    COLOROS16(105, R.string.option_battery_coloros16),
+    IOS(106, R.string.option_battery_ios),
     CAPSULE(100, R.string.option_capsule),
     SEGMENTS(101, R.string.option_segments),
     RING(102, R.string.option_ring),
@@ -51,12 +54,22 @@ enum class BatteryStyle(override val value: Int, override val label: Int) : Choi
     TEXT(2, R.string.option_text);
 
     /** Whether the style is itself the percentage, so the percentage setting doesn't apply. */
-    val isPercentage: Boolean get() = this == CAPSULE || this == GLYPH || this == TEXT
+    val isPercentage: Boolean
+        get() =
+            this == CAPSULE ||
+                this == GLYPH ||
+                this == TEXT ||
+                this == HYPEROS4 ||
+                this == COLOROS16 ||
+                this == IOS
 }
 
 /** Status bar icon sets, by their `yasvara_theme.statusIcons` id. */
 enum class StatusIconSet(val id: String, override val label: Int) : ChoiceOption {
     DEFAULT("aosp", R.string.option_default),
+    HYPEROS4("yas-hyperos4", R.string.icons_hyperos4),
+    COLOROS16("yas-coloros16", R.string.icons_coloros16),
+    IOS("yas-ios", R.string.icons_ios),
     WEDGE("yas-wedge", R.string.icons_wedge),
     BLOCKS("yas-blocks", R.string.icons_blocks),
     DOTS("yas-dots", R.string.icons_dots),
@@ -82,6 +95,12 @@ enum class PulldownSide(override val value: Int, override val label: Int) : Choi
 enum class ClockPlacement(override val value: Int, override val label: Int) : ChoiceOption {
     TOP(0, R.string.option_top),
     BOTTOM(1, R.string.option_bottom),
+}
+
+enum class ClockPhaseMode(override val value: Int, override val label: Int) : ChoiceOption {
+    AUTO(1, R.string.clock_phase_auto),
+    VERTICAL_ONLY(2, R.string.clock_phase_vertical),
+    HORIZONTAL_ONLY(0, R.string.clock_phase_horizontal),
 }
 
 enum class DepthClockLayer(override val value: Int, override val label: Int) : ChoiceOption {
@@ -147,6 +166,8 @@ object Prefs {
     val clockPlacement = ChoicePref(
         Namespace.SECURE, "yasvara_lock_clock_placement", ClockPlacement.entries, ClockPlacement.TOP,
     )
+    /** Continuous 8-point dynamic clock geometry & effect JSON (SystemUI LockLayout.ClockTransform). */
+    val clockTransform = StringPref(Namespace.SECURE, "yasvara_lock_clock_transform")
     val parallaxLock = SwitchPref(Namespace.SECURE, "yasvara_parallax_lock", false)
     val parallaxHome = SwitchPref(Namespace.SECURE, "yasvara_parallax_home", false)
     val parallaxStrength = IntSliderPref(Namespace.SECURE, "yasvara_parallax_strength", 18, 4..40)
@@ -156,14 +177,18 @@ object Prefs {
     )
     val depthOpacity = IntSliderPref(Namespace.SECURE, "yasvara_depth_opacity", 100, 0..100)
     val depthParallax = IntSliderPref(Namespace.SECURE, "yasvara_depth_parallax", 60, 0..200)
-    val largeClock = SwitchPref(
-        Namespace.SECURE, Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, true,
+    val largeClock = ChoicePref(
+        Namespace.SECURE, Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK,
+        ClockPhaseMode.entries, ClockPhaseMode.AUTO,
     )
     val lockNotifications = SwitchPref(
         Namespace.SECURE, Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS, true,
     )
     val lockPrivateNotifications = SwitchPref(
         Namespace.SECURE, Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS, true,
+    )
+    val lockscreenWidgets = SwitchPref(
+        Namespace.SECURE, "glanceable_hub_enabled", true,
     )
     val pureBlack = SwitchPref(
         Namespace.SECURE, YasvaraSettings.Secure.BERRY_BLACK_THEME, false,
@@ -297,9 +322,16 @@ enum class Surface(
     val canvas: CanvasShape = CanvasShape.SCREEN,
 ) {
     LOCK_SCREEN(R.string.surface_lock_screen, R.string.surface_lock_screen_summary),
-    HOME_SCREEN(R.string.surface_home_screen, R.string.surface_home_screen_summary),
+    ALWAYS_ON(R.string.surface_always_on, R.string.surface_always_on_summary),
     SHADE(R.string.surface_shade, R.string.surface_shade_summary, CanvasShape.TOP_BAR),
-    ALWAYS_ON(R.string.surface_always_on, R.string.surface_always_on_summary);
+    HOME_SCREEN(R.string.surface_home_screen, R.string.surface_home_screen_summary),
+    NAVBAR_IME(R.string.surface_navbar_ime, R.string.surface_navbar_ime_summary, CanvasShape.TOP_BAR),
+    FONTS_EMOJI(R.string.surface_fonts_emoji, R.string.surface_fonts_emoji_summary, CanvasShape.TOP_BAR),
+    UDFPS_BIOMETRICS(R.string.surface_udfps, R.string.surface_udfps_summary),
+    SCREEN_TRANSITIONS(R.string.surface_transitions, R.string.surface_transitions_summary),
+    BOOT_LIVEBOOT(R.string.surface_boot, R.string.surface_boot_summary),
+    CHARGING_EFFECTS(R.string.surface_charging, R.string.surface_charging_summary),
+    SYSTEM_SOUNDS(R.string.surface_sounds, R.string.surface_sounds_summary);
 
     val elements: List<Element> get() = Element.entries.filter { it.surface == this }
 }
@@ -351,6 +383,11 @@ enum class Element(
                 Prefs.lockPrivateNotifications,
                 R.string.pref_private_notifications,
                 R.string.pref_private_notifications_summary,
+            ),
+            Entry(
+                Prefs.lockscreenWidgets,
+                R.string.pref_lockscreen_widgets,
+                R.string.pref_lockscreen_widgets_summary,
             ),
         ),
     ),
@@ -511,7 +548,8 @@ object Catalog {
     private val standalone: List<Pref<*>> =
         listOf(
             Prefs.larasAdvanced, Prefs.lockSafeMode, Prefs.colorSafeMode, Prefs.themeSafeMode,
-            Prefs.colorSpec, Prefs.pureBlack, Prefs.theme, Prefs.wifiRegion, Prefs.wifiRegionState,
+            Prefs.colorSpec, Prefs.pureBlack, Prefs.theme, Prefs.clockTransform,
+            Prefs.wifiRegion, Prefs.wifiRegionState,
         )
 
     /** Every setting Laras reads. */

@@ -37,6 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.graphics.shapes.RoundedPolygon
@@ -52,7 +59,14 @@ val Surface.icon: ImageVector
         Surface.LOCK_SCREEN -> Icons.Rounded.Lock
         Surface.HOME_SCREEN -> Icons.Rounded.Home
         Surface.SHADE -> Icons.Rounded.Tune
+        Surface.NAVBAR_IME -> Icons.Rounded.Keyboard
+        Surface.FONTS_EMOJI -> Icons.Rounded.FontDownload
         Surface.ALWAYS_ON -> Icons.Rounded.Brightness2
+        Surface.UDFPS_BIOMETRICS -> Icons.Rounded.Fingerprint
+        Surface.SCREEN_TRANSITIONS -> Icons.Rounded.BlurOn
+        Surface.BOOT_LIVEBOOT -> Icons.Rounded.Terminal
+        Surface.CHARGING_EFFECTS -> Icons.Rounded.BatteryChargingFull
+        Surface.SYSTEM_SOUNDS -> Icons.Rounded.VolumeUp
     }
 
 /** A section's name as shown out of context: an element is named with its surface. */

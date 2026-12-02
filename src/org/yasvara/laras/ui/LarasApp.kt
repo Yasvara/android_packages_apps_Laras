@@ -239,7 +239,7 @@ fun LarasApp(
                         )
                     }
                     entry<Route.Group> { route ->
-                        GroupScreen(route.group, prefs, viewModel, onOpen = open, onBack = back)
+                        GroupScreen(route.group, prefs, device, viewModel, onOpen = open, onBack = back)
                     }
                     entry<Route.TargetApps> { TargetAppsScreen(onBack = back) }
                     entry<Route.XposedScope> { route -> ScopeScreen(route.module, onBack = back) }

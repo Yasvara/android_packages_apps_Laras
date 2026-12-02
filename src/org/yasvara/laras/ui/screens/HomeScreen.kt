@@ -45,10 +45,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -57,6 +60,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.layout.size
+import org.yasvara.laras.ui.components.icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -129,7 +134,18 @@ private data class FeatureDestination(
 
 /** Standalone feature routes indexed for Home global search alongside Catalog preferences. */
 private val SEARCH_DESTINATIONS = listOf(
-    FeatureDestination(R.string.color_title, R.string.color_entry_summary, Route.Color, listOf("monet", "palette", "theme")),
+    FeatureDestination(R.string.color_title, R.string.color_entry_summary, Route.Color, listOf("monet", "palette", "theme", "wallpaper")),
+    FeatureDestination(R.string.surface_lock_screen, R.string.surface_lock_screen_summary, Route.Editor(Surface.LOCK_SCREEN), listOf("clock", "lock", "stretch", "depth", "calendar", "date", "widgets", "shortcuts")),
+    FeatureDestination(R.string.surface_always_on, R.string.surface_always_on_summary, Route.Editor(Surface.ALWAYS_ON), listOf("aod", "always on", "edge lighting", "morph", "oled")),
+    FeatureDestination(R.string.surface_shade, R.string.surface_shade_summary, Route.Editor(Surface.SHADE), listOf("status bar", "qs", "volte", "hd", "wifi", "signal", "battery", "blur", "kaca", "icon", "speed", "watt")),
+    FeatureDestination(R.string.surface_fonts_emoji, R.string.surface_fonts_emoji_summary, Route.Editor(Surface.FONTS_EMOJI), listOf("font", "emoji", "glyph", "scale", "ttf")),
+    FeatureDestination(R.string.surface_navbar_ime, R.string.surface_navbar_ime_summary, Route.Editor(Surface.NAVBAR_IME), listOf("navbar", "pill", "ime", "keyboard", "chin")),
+    FeatureDestination(R.string.surface_udfps, R.string.surface_udfps_summary, Route.Editor(Surface.UDFPS_BIOMETRICS), listOf("udfps", "fingerprint", "biometric", "sensor", "unlock animation")),
+    FeatureDestination(R.string.surface_transitions, R.string.surface_transitions_summary, Route.Editor(Surface.SCREEN_TRANSITIONS), listOf("crt", "screen off", "screen on", "iris", "shutter", "bloom", "transition")),
+    FeatureDestination(R.string.surface_boot, R.string.surface_boot_summary, Route.Editor(Surface.BOOT_LIVEBOOT), listOf("boot", "liveboot", "dmesg", "logcat", "bootanimation", "ytheme")),
+    FeatureDestination(R.string.surface_charging, R.string.surface_charging_summary, Route.Editor(Surface.CHARGING_EFFECTS), listOf("charger", "charging", "offline charger", "watt", "battery animation")),
+    FeatureDestination(R.string.surface_sounds, R.string.surface_sounds_summary, Route.Editor(Surface.SYSTEM_SOUNDS), listOf("sound", "wake sound", "sleep sound", "charging sound", "audio")),
+    FeatureDestination(R.string.surface_home_screen, R.string.surface_home_screen_summary, Route.Editor(Surface.HOME_SCREEN), listOf("home", "launcher", "icon pack", "shape")),
     FeatureDestination(R.string.group_integrity, R.string.group_integrity_summary, Route.Group(SystemGroup.INTEGRITY), listOf("pif", "keybox", "play integrity", "strong", "attestation")),
     FeatureDestination(R.string.targets_title, R.string.targets_manage, Route.TargetApps, listOf("trickystore", "keybox")),
     FeatureDestination(R.string.akar_title, R.string.akar_entry_summary, Route.Akar(), listOf("root", "su", "superuser", "shell", "adb")),
@@ -207,13 +223,6 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal),
                 )
             }
-            if (query.isBlank()) {
-                item(key = "surfaces") {
-                    SurfaceCarousel(surface, onSurface, prefs, device, lockView, onLockView) { s, element ->
-                        onOpen(Route.Editor(s, element))
-                    }
-                }
-            }
             item(key = "search") {
                 LarasSearchBar(
                     query = query,
@@ -228,7 +237,10 @@ fun HomeScreen(
                 item(key = "system") {
                     SectionLabel(stringResource(R.string.home_system), Modifier.padding(horizontal = 16.dp))
                 }
-                val shown = SystemGroup.entries.filterNot { it.planned || it == SystemGroup.MODULES }
+                val shown =
+                    SystemGroup.entries.filterNot {
+                        it.planned || it == SystemGroup.MODULES || it == SystemGroup.GESTURES
+                    }
                 val rows = shown.filter { it.wide }.map { listOf(it) } + shown.filterNot { it.wide }.chunked(2)
                 items(rows.size, key = { "groups-$it" }) { row ->
                     Row(
@@ -266,127 +278,6 @@ private fun ChangedAction(count: Int, onClick: () -> Unit) {
             }
         }) {
             Icon(Icons.Rounded.History, stringResource(R.string.changed_action))
-        }
-    }
-}
-
-@Composable
-private fun SurfaceCarousel(
-    surface: Surface,
-    onSurface: (Surface) -> Unit,
-    prefs: PrefSnapshot,
-    device: DeviceState,
-    lockView: LockView,
-    onLockView: (LockView) -> Unit,
-    onEdit: (Surface, Element?) -> Unit,
-) {
-    val surfaces = Surface.entries
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val fullWidth = maxWidth
-        // Balanced height so the Search bar and System Groups peek comfortably above the fold.
-        val phoneWidth = fullWidth * 0.46f
-        val canvasHeight = phoneWidth / device.aspectRatio
-        val spacing = 16.dp
-        fun widthOf(s: Surface) = if (s.canvas.isBar) fullWidth - 32.dp else phoneWidth
-        fun centring(k: Int) =
-            with(density) { ((widthOf(surfaces[k]) - widthOf(surfaces.first())) / 2).roundToPx() }
-        val list = rememberLazyListState(surface.ordinal, centring(surface.ordinal))
-        val spacingPx = with(density) { spacing.roundToPx() }
-        val centred by remember(list) { derivedStateOf { list.centredItem(spacingPx) } }
-        val current = surfaces[centred.first]
-        LaunchedEffect(list) {
-            snapshotFlow { list.isScrollInProgress to centred.first }
-                .collect { (scrolling, index) -> if (!scrolling) onSurface(surfaces[index]) }
-        }
-
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            AnimatedContent(current, label = "surface", transitionSpec = {
-                val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                (slideInHorizontally(emphasized()) { dir * it / 3 } + fadeIn(emphasized(300))) togetherWith
-                    (slideOutHorizontally(emphasized(200)) { -dir * it / 3 } + fadeOut(emphasized(150)))
-            }) { shown ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(shown.title), style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        stringResource(shown.summary),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            PageDots(surfaces.size, centred.first, centred.second, Modifier.padding(vertical = 10.dp))
-            LazyRow(
-                state = list,
-                flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Center),
-                contentPadding = PaddingValues(
-                    start = (fullWidth - widthOf(surfaces.first())) / 2,
-                    end = (fullWidth - widthOf(surfaces.last())) / 2,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                itemsIndexed(surfaces, key = { _, it -> it.name }) { index, pageSurface ->
-                    SurfaceCanvas(
-                        surface = pageSurface,
-                        prefs = prefs,
-                        device = device,
-                        lockView = lockView,
-                        focus = null,
-                        onSelect = { element ->
-                            if (index == centred.first) {
-                                onEdit(pageSurface, element)
-                            } else {
-                                scope.launch { list.animateScrollToItem(index, centring(index)) }
-                            }
-                        },
-                        modifier = Modifier.width(widthOf(pageSurface)).height(canvasHeight)
-                            .sharedCanvas(pageSurface),
-                    )
-                }
-            }
-            AnimatedVisibility(
-                current == Surface.LOCK_SCREEN,
-                enter = fadeIn(emphasized()) + expandVertically(emphasized()),
-                exit = fadeOut(emphasized(150)) + shrinkVertically(emphasized()),
-            ) {
-                ChoiceButtons(
-                    options = LockView.entries,
-                    selected = lockView,
-                    onSelect = { onLockView(it as LockView) },
-                    modifier = Modifier.padding(start = 48.dp, end = 48.dp, top = 12.dp),
-                )
-            }
-            Text(
-                stringResource(R.string.home_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-    }
-}
-
-private fun LazyListState.centredItem(spacing: Int): Pair<Int, Float> {
-    val info = layoutInfo
-    val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-    val item = info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - middle) }
-        ?: return firstVisibleItemIndex to 0f
-    return item.index to (middle - (item.offset + item.size / 2f)) / (item.size + spacing)
-}
-
-@Composable
-private fun PageDots(count: Int, page: Int, offset: Float, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(count) { i ->
-            val nearness = (1f - abs(i - (page + offset))).coerceIn(0f, 1f)
-            Box(
-                Modifier.height(6.dp).width(6.dp + 12.dp * nearness)
-                    .background(lerp(colors.outlineVariant, colors.primary, nearness), CircleShape),
-            )
         }
     }
 }

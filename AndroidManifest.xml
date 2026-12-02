@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.UPDATE_FONTS" />
     <uses-permission android:name="android.permission.CONFIGURE_DISPLAY_BRIGHTNESS" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
@@ -350,6 +351,57 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Sprint 4: On-demand pantaud & hardware QS Telemetry Tiles (0% idle overhead). -->
+        <service
+            android:name=".tiles.DiskIoTile"
+            android:exported="true"
+            android:icon="@drawable/ic_laras"
+            android:label="@string/tile_disk_io"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.PowerWattTile"
+            android:exported="true"
+            android:icon="@drawable/ic_laras"
+            android:label="@string/tile_power_watt"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.FpsTempTile"
+            android:exported="true"
+            android:icon="@drawable/ic_laras"
+            android:label="@string/tile_fps_temp"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.RefreshRateTile"
+            android:exported="true"
+            android:icon="@drawable/ic_laras"
+            android:label="@string/tile_refresh_rate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.CaffeineTile"
+            android:exported="true"
+            android:icon="@drawable/ic_laras"
+            android:label="@string/tile_caffeine"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Tempel: on-demand ISO-DEP / Type-4A NDEF Host Card Emulation service. -->
         <service
             android:name=".tempel.TempelHostApduService"
@@ -443,5 +495,11 @@
         <receiver
             android:name=".depth.DepthBuildService$TurnOffReceiver"
             android:exported="false" />
+        <!-- Serves validated custom UDFPS PNG icon cleanly to SystemUI. -->
+        <provider
+            android:name=".data.theme.YasUdfpsIconProvider"
+            android:authorities="org.yasvara.laras.udfps"
+            android:exported="true"
+            android:readPermission="android.permission.STATUS_BAR_SERVICE" />
     </application>
 </manifest>

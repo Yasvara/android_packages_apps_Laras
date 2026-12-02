@@ -6,7 +6,10 @@
 package org.yasvara.laras.ui.preview
 
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -66,11 +69,25 @@ fun rememberDeviceState(): DeviceState {
             }
         }
         load()
-        // A new wallpaper, or a new crop of it, reports new colours; reload so the canvas follows.
+        // Reload on both color extraction AND ACTION_WALLPAPER_CHANGED (re-panning/re-cropping
+        // the same image keeps identical colors, so the broadcast is required).
         val manager = WallpaperManager.getInstance(context)
         val listener = WallpaperManager.OnColorsChangedListener { _, _ -> launch { load() } }
         manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-        awaitDispose { manager.removeOnColorsChangedListener(listener) }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                launch { load() }
+            }
+        }
+        context.registerReceiver(
+            receiver,
+            IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
+            Context.RECEIVER_EXPORTED,
+        )
+        awaitDispose {
+            manager.removeOnColorsChangedListener(listener)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
     }
     return DeviceState(displaySize, wallpapers.lock, wallpapers.home)
 }

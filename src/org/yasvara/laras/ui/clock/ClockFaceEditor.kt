@@ -23,9 +23,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -45,9 +49,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import androidx.core.os.bundleOf
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
@@ -107,21 +114,43 @@ fun ClockFaceEditor(saved: ClockFace, onApply: (ClockFace) -> Unit, modifier: Mo
     }
 
     val design = YasvaraClockProvider.DESIGNS.firstOrNull { it.id == draft.id }
+    val isStockAosp = draft.id == null || draft.id == "DEFAULT"
     val style = ClockStyle.from(axesOf(draft))
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            modifier = Modifier.padding(top = 16.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            modifier = Modifier.padding(top = 4.dp),
         ) {
             item(key = "default") {
-                FaceCard(selected = draft.id == null, onClick = { save(ClockFace.DEFAULT) }) {
-                    Text(
-                        stringResource(R.string.clock_face_default),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                val stockTint = draft.seedColor?.let(::Color) ?: MaterialTheme.colorScheme.primary
+                FaceCard(
+                    selected = isStockAosp,
+                    onClick = { save(ClockFace(id = "DEFAULT", seedColor = draft.seedColor)) },
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "10",
+                            fontSize = 32.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = stockTint,
+                        )
+                        Text(
+                            "09",
+                            fontSize = 32.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = stockTint,
+                        )
+                        Text(
+                            "AOSP",
+                            fontSize = 9.sp,
+                            color = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
             items(YasvaraClockProvider.DESIGNS, key = { it.id }) { item ->
@@ -134,7 +163,89 @@ fun ClockFaceEditor(saved: ClockFace, onApply: (ClockFace) -> Unit, modifier: Mo
             }
         }
 
-        if (design != null) {
+        // Color Swatch Picker (applies to BOTH Stock AOSP Flex Clock & all Yasvara clocks!)
+        ClockSeedColorStrip(
+            selected = draft.seedColor,
+            onSelect = { color ->
+                val baseId = draft.id ?: if (color != null) "DEFAULT" else null
+                save(draft.copy(id = baseId, seedColor = color))
+            },
+        )
+
+        if (isStockAosp) {
+            // Full Stock AOSP Flex Clock customization (wght, wdth, ROND, slnt + presets!)
+            val wght = draft.axes["wght"] ?: 500f
+            val wdth = draft.axes["wdth"] ?: 100f
+            val rond = draft.axes["ROND"] ?: 100f
+            val slnt = draft.axes["slnt"] ?: 0f
+
+            fun stockWith(vararg pairs: Pair<String, Float>): ClockFace =
+                draft.copy(id = "DEFAULT", axes = draft.axes + pairs)
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("AOSP Flex Style", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val presets =
+                        listOf(
+                            "Default" to mapOf("wght" to 500f, "wdth" to 100f, "ROND" to 100f, "slnt" to 0f),
+                            "Sharp" to mapOf("wght" to 500f, "wdth" to 100f, "ROND" to 0f, "slnt" to 0f),
+                            "Bold" to mapOf("wght" to 850f, "wdth" to 110f, "ROND" to 100f, "slnt" to 0f),
+                            "Tall" to mapOf("wght" to 600f, "wdth" to 55f, "ROND" to 100f, "slnt" to 0f),
+                            "Slant" to mapOf("wght" to 650f, "wdth" to 95f, "ROND" to 100f, "slnt" to -10f),
+                        )
+                    presets.forEach { (label, ax) ->
+                        val active =
+                            ax["wght"] == wght && ax["wdth"] == wdth && ax["ROND"] == rond && ax["slnt"] == slnt
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                if (label == "Default" && draft.seedColor == null) {
+                                    save(ClockFace.DEFAULT)
+                                } else {
+                                    save(draft.copy(id = "DEFAULT", axes = ax))
+                                }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Labelled(R.string.clock_axis_weight) {
+                    Slider(
+                        value = wght,
+                        onValueChange = { drag(stockWith("wght" to it)) },
+                        onValueChangeFinished = { dragging?.let(::save) },
+                        valueRange = 100f..1000f,
+                    )
+                }
+                Labelled(R.string.clock_axis_width) {
+                    Slider(
+                        value = wdth,
+                        onValueChange = { drag(stockWith("wdth" to it)) },
+                        onValueChangeFinished = { dragging?.let(::save) },
+                        valueRange = 25f..151f,
+                    )
+                }
+                Labelled(R.string.clock_axis_roundness) {
+                    Slider(
+                        value = rond,
+                        onValueChange = { drag(stockWith("ROND" to it)) },
+                        onValueChangeFinished = { dragging?.let(::save) },
+                        valueRange = 0f..100f,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Slant",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Switch(
+                        checked = slnt < -1f,
+                        onCheckedChange = { on -> save(stockWith("slnt" to if (on) -10f else 0f)) },
+                    )
+                }
+            }
+        } else if (design != null) {
             Column(
                 Modifier.padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -257,6 +368,55 @@ fun ClockFaceEditor(saved: ClockFace, onApply: (ClockFace) -> Unit, modifier: Mo
             }
         }
 
+    }
+}
+
+private val CLOCK_SWATCHES =
+    listOf(
+        null, // Dynamic wallpaper color
+        Color(0xFFFFFFFF).toArgb(),
+        Color(0xFFE5E7EB).toArgb(),
+        Color(0xFFFCA5A5).toArgb(),
+        Color(0xFFFDBA74).toArgb(),
+        Color(0xFFFDE047).toArgb(),
+        Color(0xFF86EFAC).toArgb(),
+        Color(0xFF93C5FD).toArgb(),
+        Color(0xFFD8B4FE).toArgb(),
+    )
+
+@Composable
+private fun ClockSeedColorStrip(selected: Int?, onSelect: (Int?) -> Unit) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+    ) {
+        items(CLOCK_SWATCHES) { argb ->
+            val isSel = selected == argb
+            Box(
+                modifier =
+                    Modifier.size(34.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = if (isSel) 2.5.dp else 1.dp,
+                            color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape,
+                        )
+                        .padding(if (isSel) 3.dp else 1.dp)
+                        .clip(CircleShape)
+                        .background(argb?.let(::Color) ?: MaterialTheme.colorScheme.primaryContainer)
+                        .clickable { onSelect(argb) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (argb == null) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        "Auto",
+                        Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
     }
 }
 

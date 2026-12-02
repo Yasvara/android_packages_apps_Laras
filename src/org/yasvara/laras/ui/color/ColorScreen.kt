@@ -6,7 +6,17 @@
 
 package org.yasvara.laras.ui.color
 
+import android.app.WallpaperManager
+import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -130,12 +140,47 @@ fun ColorScreen(onBack: () -> Unit, viewModel: ColorViewModel = viewModel()) {
     }
     var resetAt by remember { mutableStateOf(Offset.Zero) }
     var applyAt by remember { mutableStateOf(Offset.Zero) }
+    var wallpaperBmp by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(context) {
+        wallpaperBmp =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                        WallpaperManager.getInstance(context)
+                            .drawable
+                            ?.toBitmap(width = 540, height = 1170)
+                    }
+                    .getOrNull()
+            }
+    }
 
     DraftTheme(resolved?.scheme) {
-        Page(
+        Box(Modifier.fillMaxSize()) {
+            wallpaperBmp?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                val dark = isSystemInDarkTheme()
+                val scrimColor = MaterialTheme.colorScheme.surface
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    scrimColor.copy(alpha = if (dark) 0.58f else 0.62f),
+                                    scrimColor.copy(alpha = if (dark) 0.82f else 0.86f),
+                                )
+                            )
+                        )
+                )
+            }
+            Page(
             title = stringResource(R.string.color_title),
             onBack = onBack,
             snackbarHostState = snackbar,
+            containerColor = if (wallpaperBmp != null) Color.Transparent else MaterialTheme.colorScheme.surface,
             actions = {
                 TextButton(
                     onClick = {
@@ -225,6 +270,7 @@ fun ColorScreen(onBack: () -> Unit, viewModel: ColorViewModel = viewModel()) {
             if (changed) {
                 item(key = "bottom_pad") { Spacer(Modifier.height(72.dp)) }
             }
+        }
         }
     }
 }

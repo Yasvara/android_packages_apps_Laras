@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.core.os.bundleOf
 import kotlin.concurrent.thread
 import org.yasvara.laras.catalog.Element
@@ -153,13 +154,21 @@ object Launcher {
  * picks the app icons, the one part of it Laras edits.
  */
 @Composable
-fun HomePreview(device: DeviceState, onSelect: (Element?) -> Unit, modifier: Modifier = Modifier) {
+fun HomePreview(
+    device: DeviceState,
+    onSelect: (Element?) -> Unit,
+    modifier: Modifier = Modifier,
+    fullScreen: Boolean = false,
+) {
     val context = LocalContext.current
     val renderer = remember(context) { HomeRenderer(context) }
     DisposableEffect(renderer) { onDispose { renderer.close() } }
-    val corner = with(LocalDensity.current) { CanvasCorner.toPx() }
+    val cornerDp = if (fullScreen) 0.dp else CanvasCorner
+    val corner = with(LocalDensity.current) { cornerDp.toPx() }
     val tap = remember { MutableInteractionSource() }
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(CanvasCorner))) {
+    BoxWithConstraints(
+        modifier.then(if (fullScreen) Modifier else Modifier.clip(RoundedCornerShape(cornerDp)))
+    ) {
         val scale = constraints.maxWidth / device.displaySize.width.toFloat()
         KeyguardSurface(
             renderer = renderer,

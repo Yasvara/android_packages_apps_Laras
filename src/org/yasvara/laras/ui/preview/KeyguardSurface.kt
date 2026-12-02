@@ -101,7 +101,11 @@ class KeyguardRenderer(context: Context) : PreviewSession {
 
     /** Shows the large clock where the real lock screen would, or keeps it small. */
     fun setDynamicClock(dynamic: Boolean) {
-        val size = if (dynamic) CLOCK_SIZE_DYNAMIC else CLOCK_SIZE_SMALL
+        setClockSizeMode(if (dynamic) CLOCK_SIZE_DYNAMIC else CLOCK_SIZE_SMALL)
+    }
+
+    /** Sets explicit 3-mode clock preview size (SMALL, DYNAMIC, or LARGE Vertical-Only). */
+    fun setClockSizeMode(size: String) {
         if (size == clockSize) return
         clockSize = size
         send(MESSAGE_CLOCK_SIZE, bundleOf(KEY_CLOCK_SIZE to size))
@@ -188,9 +192,16 @@ class KeyguardRenderer(context: Context) : PreviewSession {
     companion object {
         /** The clock face, as the bounds of whatever size of it is showing. */
         const val ELEMENT_CLOCK = "clock"
+        const val ELEMENT_DATE = "date"
+        const val ELEMENT_UDFPS = "udfps"
+        const val ELEMENT_START_SHORTCUT = "start_shortcut"
+        const val ELEMENT_END_SHORTCUT = "end_shortcut"
 
         /** A draft clock face, as JSON in the form of Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE. */
         const val KEY_CLOCK_FACE = "clock_face"
+
+        /** A draft 8-point dynamic clock transform JSON (mirrors LockLayout.ClockTransform). */
+        const val KEY_CLOCK_TRANSFORM = "yas_clock_transform"
 
         private const val KEY_YAS_PROTOCOL = "yas_protocol"
         private const val YAS_PROTOCOL_DRAFTS = 2
@@ -213,8 +224,9 @@ class KeyguardRenderer(context: Context) : PreviewSession {
         private const val KEY_SURFACE_PACKAGE = "surface_package"
         private const val KEY_CALLBACK = "callback"
         private const val KEY_CLOCK_SIZE = "clock_size"
-        private const val CLOCK_SIZE_DYNAMIC = "clock_size_dynamic"
-        private const val CLOCK_SIZE_SMALL = "clock_size_small"
+        const val CLOCK_SIZE_DYNAMIC = "clock_size_dynamic"
+        const val CLOCK_SIZE_SMALL = "clock_size_small"
+        const val CLOCK_SIZE_LARGE = "clock_size_large"
         private const val MESSAGE_CLOCK_SIZE = 1119
 
         /** Any message SystemUI does not recognise ends the preview. */

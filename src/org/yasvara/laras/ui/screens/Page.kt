@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,7 @@ fun Page(
     compactTopBar: Boolean = true,
     /** False while a child that pans by itself (a map) has the finger. */
     userScrollEnabled: Boolean = true,
+    containerColor: Color = LarasSurfaces.pageCanvas,
     content: LazyListScope.() -> Unit,
 ) {
     val scroll = if (compactTopBar) {
@@ -62,7 +64,7 @@ fun Page(
     } else {
         TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     }
-    val surface = LarasSurfaces.pageCanvas
+    val surface = containerColor
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = surface,
