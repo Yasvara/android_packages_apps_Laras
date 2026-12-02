@@ -6,9 +6,12 @@
 package org.yasvara.laras.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,16 +49,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
@@ -76,6 +88,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +125,7 @@ import org.yasvara.laras.catalog.Prefs
 import org.yasvara.laras.catalog.Surface as StudioSurface
 import org.yasvara.laras.data.PrefEditor
 import org.yasvara.laras.data.PrefSnapshot
+import org.yasvara.laras.data.theme.YasThemeJson
 import org.yasvara.laras.depth.DepthCard
 import org.yasvara.laras.ui.clock.ClockFaceEditor
 import org.yasvara.laras.ui.components.EntryList
@@ -129,8 +143,14 @@ import org.yasvara.laras.ui.studio.BootLiveBootControlsPanel
 import org.yasvara.laras.ui.studio.ChargingEffectsControlsPanel
 import org.yasvara.laras.ui.studio.ClockEffectVisualGrid
 import org.yasvara.laras.ui.studio.ClockTransformModel
+import org.yasvara.laras.ui.studio.ComponentColorPaletteRow
+import org.yasvara.laras.ui.studio.DEFAULT_STUDIO_LAYER_ORDER
 import org.yasvara.laras.ui.studio.EffectsStageMode
+import org.yasvara.laras.ui.studio.KacaGlassControlsPanel
 import org.yasvara.laras.ui.studio.LockEditableTarget
+import org.yasvara.laras.ui.studio.LockScreenChargingCustomizerSection
+import org.yasvara.laras.ui.studio.LockStickerModel
+import org.yasvara.laras.ui.studio.LockStickersInspectorSection
 import org.yasvara.laras.ui.studio.LockShortcutsPickerPanel
 import org.yasvara.laras.ui.studio.LockShortcutsRepository
 import org.yasvara.laras.ui.studio.ScreenTransitionsControlsPanel
@@ -138,11 +158,15 @@ import org.yasvara.laras.ui.studio.StatusBarVisualPickerPanel
 import org.yasvara.laras.ui.studio.StudioCard
 import org.yasvara.laras.ui.studio.StudioFontsEmojiControls
 import org.yasvara.laras.ui.studio.StudioHierarchyPanel
+import org.yasvara.laras.ui.studio.StudioLayersSheet
 import org.yasvara.laras.ui.studio.StudioNavbarImeControls
 import org.yasvara.laras.ui.studio.StudioSelectionBox
 import org.yasvara.laras.ui.studio.StudioStatusBarClockDragOverlay
+import org.yasvara.laras.ui.studio.StudioSwitchRow
 import org.yasvara.laras.ui.studio.SystemSoundsControlsPanel
 import org.yasvara.laras.ui.studio.UdfpsCustomizerSection
+import org.yasvara.laras.ui.studio.layerIdToTarget
+import org.yasvara.laras.ui.studio.toLayerId
 import org.yasvara.laras.ui.theme.emphasized
 
 /**
@@ -166,6 +190,7 @@ fun EditorScreen(
     onLockView: (LockView) -> Unit,
     onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
     val activity = LocalActivity.current
     val keyguard = LocalKeyguardRenderer.current
@@ -177,26 +202,39 @@ fun EditorScreen(
         mutableStateOf(initialFocus ?: if (surface == StudioSurface.LOCK_SCREEN) Element.LOCK_CLOCK else null)
     }
     var lockTarget by rememberSaveable { mutableStateOf<LockEditableTarget?>(LockEditableTarget.CLOCK) }
+    var selectedStickerId by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectorOpen by rememberSaveable { mutableStateOf(initialFocus != null) }
     var showLayers by rememberSaveable { mutableStateOf(false) }
     var showSurfaceMenu by remember { mutableStateOf(false) }
     var isManipulating by remember { mutableStateOf(false) }
     var clockSubTab by rememberSaveable { mutableIntStateOf(0) }
     var effectsStageMode by rememberSaveable { mutableStateOf(EffectsStageMode.AOD) }
+    var lockedLayers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var multiSelectedLayers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var hideStudioUi by rememberSaveable { mutableStateOf(false) }
+    var notifBoundsPx by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    var aodPreviewDoze by remember { mutableFloatStateOf(1f) }
+    var aodMorphPlaying by remember { mutableStateOf(false) }
+    val editorScope = rememberCoroutineScope()
 
-    // System Back closes open menus/popovers/sheets FIRST before leaving Studio!
-    BackHandler(enabled = showSurfaceMenu || showLayers || inspectorOpen) {
+    // System Back closes Clean Canvas / multi-select / menus / popovers / sheets FIRST before leaving Studio!
+    BackHandler(enabled = hideStudioUi || multiSelectedLayers.isNotEmpty() || showSurfaceMenu || showLayers || inspectorOpen) {
         when {
+            hideStudioUi -> hideStudioUi = false
+            multiSelectedLayers.isNotEmpty() -> multiSelectedLayers = emptySet()
             showSurfaceMenu -> showSurfaceMenu = false
             showLayers -> showLayers = false
             inspectorOpen -> inspectorOpen = false
         }
     }
 
+    val isKeyguardSurface =
+        activeSurface == StudioSurface.LOCK_SCREEN || activeSurface == StudioSurface.ALWAYS_ON
+
     val isFullBleedStage =
         activeSurface == StudioSurface.LOCK_SCREEN ||
             activeSurface == StudioSurface.ALWAYS_ON ||
-            activeSurface == StudioSurface.UDFPS_BIOMETRICS ||
+            activeSurface == StudioSurface.GLASS_BLUR ||
             activeSurface == StudioSurface.SCREEN_TRANSITIONS ||
             activeSurface == StudioSurface.BOOT_LIVEBOOT ||
             activeSurface == StudioSurface.CHARGING_EFFECTS ||
@@ -245,8 +283,111 @@ fun EditorScreen(
         }
     }
 
+    fun deleteSticker(id: String) {
+        val layerId = "sticker:$id"
+        org.yasvara.laras.data.theme.YasStudioMediaProvider.deleteStickerFile(context, id)
+        val remaining = activeTransform.stickers.filterNot { it.id == id }
+        val nextOrder = activeTransform.layerOrder.filterNot { it == layerId }
+        val nextHidden = activeTransform.hiddenLayers - layerId
+        lockedLayers = lockedLayers - layerId
+        commitTransform(
+            activeTransform.copy(
+                stickers = remaining,
+                layerOrder = nextOrder,
+                hiddenLayers = nextHidden,
+            )
+        )
+        if (selectedStickerId == id) {
+            selectedStickerId = remaining.lastOrNull()?.id
+            if (selectedStickerId == null && lockTarget == LockEditableTarget.STICKER) {
+                lockTarget = LockEditableTarget.CLOCK
+            }
+        }
+    }
+
+    val stickerPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+            if (uris.isEmpty()) return@rememberLauncherForActivityResult
+            editorScope.launch {
+                val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    uris.take(6).mapIndexedNotNull { idx, uri ->
+                        org.yasvara.laras.data.theme.YasStudioMediaProvider.saveSticker(context, uri)?.let { (id, contentUri) ->
+                            LockStickerModel(
+                                id = id,
+                                uri = contentUri,
+                                offsetXDp = (idx % 3 - 1) * 26f,
+                                offsetYDp = (idx / 3) * 30f,
+                                sizeDp = 148f,
+                                showInLock = true,
+                                showInAod = true,
+                            )
+                        }
+                    }
+                }
+                if (added.isNotEmpty()) {
+                    val merged = (activeTransform.stickers + added).takeLast(12)
+                    val newLayerIds = added.map { it.layerId }
+                    val nextOrder = buildList {
+                        add("udfps")
+                        add("shortcuts")
+                        addAll(newLayerIds)
+                        activeTransform.layerOrder.forEach { if (it !in this) add(it) }
+                    }
+                    commitTransform(activeTransform.copy(stickers = merged, layerOrder = nextOrder))
+                    selectedStickerId = added.last().id
+                    lockTarget = LockEditableTarget.STICKER
+                    focus = null
+                    showLayers = false
+                    inspectorOpen = false
+                }
+            }
+        }
+
     DisposableEffect(keyguard) {
         onDispose { keyguard.clearDraft() }
+    }
+
+    // Play live smooth AOD <-> Lock Screen morph loop when user taps "Morph" in AOD Studio!
+    LaunchedEffect(activeSurface, aodMorphPlaying) {
+        if (activeSurface != StudioSurface.ALWAYS_ON) {
+            aodMorphPlaying = false
+            aodPreviewDoze = 1f
+            return@LaunchedEffect
+        }
+        if (!aodMorphPlaying) return@LaunchedEffect
+        val anim = Animatable(aodPreviewDoze)
+        while (aodMorphPlaying) {
+            anim.animateTo(0f, androidx.compose.animation.core.tween(900)) { aodPreviewDoze = value }
+            kotlinx.coroutines.delay(450L)
+            anim.animateTo(1f, androidx.compose.animation.core.tween(900)) { aodPreviewDoze = value }
+            kotlinx.coroutines.delay(650L)
+        }
+    }
+
+    // Stream REAL AOD state into SystemUI's `KeyguardPreviewRenderer` (zero fake mockup!)
+    val aodSection = remember(prefs[Prefs.theme]) { YasThemeJson.readSection(prefs[Prefs.theme], "aod") }
+    val aodWallMode = aodSection.optString("wallpaperMode", "").ifBlank { aodSection.optString("mode", "partial") }
+    val aodClockFace = aodSection.optString("clockFace", "same")
+    val aodDateStyle = activeTransform.aodDateStyle.ifBlank { aodSection.optString("dateStyle", "same") }
+    val aodWallPath = aodSection.optString("wallpaperPath", "")
+    LaunchedEffect(activeSurface, aodPreviewDoze, aodWallMode, aodClockFace, aodDateStyle, aodWallPath, keyguard.supportsDrafts) {
+        if (activeSurface == StudioSurface.ALWAYS_ON) {
+            keyguard.setAodPreview(
+                dozeAmount = aodPreviewDoze,
+                mode = aodWallMode,
+                clockFace = aodClockFace,
+                dateStyle = aodDateStyle,
+                wallpaperPath = aodWallPath,
+            )
+        } else if (activeSurface == StudioSurface.LOCK_SCREEN) {
+            keyguard.setAodPreview(
+                dozeAmount = 0f,
+                mode = "lock",
+                clockFace = "same",
+                dateStyle = aodDateStyle,
+                wallpaperPath = "",
+            )
+        }
     }
 
     val hudAlpha by animateFloatAsState(
@@ -260,12 +401,18 @@ fun EditorScreen(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val sheetMax = maxHeight * 0.56f
-            val showLockNotifs = lockView == LockView.NOTIFICATIONS && prefs[Prefs.lockNotifications]
-            val notifShiftDp =
-                activeTransform.notifOffsetYDp +
-                    if (activeTransform.biasY in 0f..1f) ((activeTransform.biasY - 0.18f) * 260f) else 0f
+            val showLockNotifs =
+                activeSurface == StudioSurface.LOCK_SCREEN &&
+                    lockView == LockView.NOTIFICATIONS &&
+                    prefs[Prefs.lockNotifications] &&
+                    "notifications" !in activeTransform.hiddenLayers
+            val showAodNotifs =
+                activeSurface == StudioSurface.ALWAYS_ON &&
+                    aodSection.optBoolean("showNotifications", true) &&
+                    "notifications" !in activeTransform.hiddenLayers
+            val notifShiftDp = activeTransform.notifOffsetYDp
 
-            // LAYER 0: 100% Full-Screen Edge-to-Edge Live Canvas
+            // LAYER 0: 100% Full-Screen Edge-to-Edge Real Hardware Live Canvas
             SurfaceCanvas(
                 surface = activeSurface,
                 prefs = prefs,
@@ -278,39 +425,61 @@ fun EditorScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
                 fullScreen = true,
+                notifOffsetXDp = activeTransform.notifOffsetXDp,
                 notifOffsetYDp = notifShiftDp,
+                notifScale = activeTransform.notifScale,
+                notifRotationDeg = activeTransform.notifRotationDeg,
+                hideNotificationsLayer = "notifications" in activeTransform.hiddenLayers,
                 onTapUdfps = {
                     lockTarget = LockEditableTarget.UDFPS
                     inspectorOpen = true
                 },
+                onNotifBoundsPx = { notifBoundsPx = it },
                 effectsStageMode = effectsStageMode,
                 onEffectsStageMode = { effectsStageMode = it },
             )
 
-            // LAYER 1: Multi-Element Direct Manipulation Overlay
+            // LAYER 1: Multi-Element Direct Manipulation Overlay (Both Lock Screen & Real AOD!)
             when (activeSurface) {
-                StudioSurface.LOCK_SCREEN -> {
+                StudioSurface.LOCK_SCREEN, StudioSurface.ALWAYS_ON -> {
+                    val stickerBounds = remember(keyguard.elementBounds) {
+                        keyguard.elementBounds.filterKeys { it.startsWith("sticker:") }
+                    }
                     StudioSelectionBox(
                         activeTarget = lockTarget,
                         transform = activeTransform,
                         isBottomPlacement = prefs[Prefs.clockPlacement] == ClockPlacement.BOTTOM,
-                        showNotifications = showLockNotifs,
+                        showNotifications = if (activeSurface == StudioSurface.ALWAYS_ON) showAodNotifs else showLockNotifs,
                         displaySize = device.displaySize,
                         reportedClockBoundsPx = keyguard.elementBounds[KeyguardRenderer.ELEMENT_CLOCK],
                         reportedDateBoundsPx = keyguard.elementBounds[KeyguardRenderer.ELEMENT_DATE],
+                        reportedNotifBoundsPx =
+                            if (activeSurface == StudioSurface.ALWAYS_ON) {
+                                keyguard.elementBounds[KeyguardRenderer.ELEMENT_AOD_NOTIFS]
+                            } else {
+                                notifBoundsPx
+                            },
+                        reportedChargingBoundsPx = keyguard.elementBounds[KeyguardRenderer.ELEMENT_CHARGING],
                         reportedUdfpsBoundsPx = keyguard.elementBounds[KeyguardRenderer.ELEMENT_UDFPS],
                         reportedStartShortcutPx = keyguard.elementBounds[KeyguardRenderer.ELEMENT_START_SHORTCUT],
                         reportedEndShortcutPx = keyguard.elementBounds[KeyguardRenderer.ELEMENT_END_SHORTCUT],
+                        reportedStickerBoundsPx = stickerBounds,
+                        selectedStickerId = selectedStickerId,
+                        onSelectSticker = { selectedStickerId = it },
+                        isAodPreview = activeSurface == StudioSurface.ALWAYS_ON,
                         notificationTopPx = keyguard.notificationTop,
+                        lockedLayers = lockedLayers,
                         onSelectTarget = { target ->
                             lockTarget = target
                             when (target) {
                                 LockEditableTarget.CLOCK -> focus = Element.LOCK_CLOCK
                                 LockEditableTarget.DATE -> focus = Element.LOCK_CLOCK
                                 LockEditableTarget.NOTIFS -> focus = Element.LOCK_NOTIFICATIONS
+                                LockEditableTarget.CHARGING,
                                 LockEditableTarget.UDFPS,
                                 LockEditableTarget.SHORTCUT_START,
-                                LockEditableTarget.SHORTCUT_END -> focus = null
+                                LockEditableTarget.SHORTCUT_END,
+                                LockEditableTarget.STICKER -> focus = null
                                 null -> {
                                     if (showLayers) showLayers = false
                                     else if (inspectorOpen) inspectorOpen = false
@@ -318,28 +487,34 @@ fun EditorScreen(
                             }
                         },
                         onTapTarget = { tapped ->
-                            when (tapped) {
-                                LockEditableTarget.CLOCK -> {
-                                    focus = Element.LOCK_CLOCK
-                                    clockSubTab = 0
-                                    inspectorOpen = true
+                            if (activeSurface == StudioSurface.ALWAYS_ON) {
+                                if (tapped != null) inspectorOpen = true
+                            } else {
+                                when (tapped) {
+                                    LockEditableTarget.CLOCK -> {
+                                        focus = Element.LOCK_CLOCK
+                                        clockSubTab = 0
+                                        inspectorOpen = true
+                                    }
+                                    LockEditableTarget.DATE -> {
+                                        focus = Element.LOCK_CLOCK
+                                        clockSubTab = 1
+                                        inspectorOpen = true
+                                    }
+                                    LockEditableTarget.NOTIFS -> {
+                                        focus = Element.LOCK_NOTIFICATIONS
+                                        inspectorOpen = true
+                                    }
+                                    LockEditableTarget.CHARGING,
+                                    LockEditableTarget.UDFPS,
+                                    LockEditableTarget.SHORTCUT_START,
+                                    LockEditableTarget.SHORTCUT_END,
+                                    LockEditableTarget.STICKER -> {
+                                        focus = null
+                                        inspectorOpen = true
+                                    }
+                                    null -> {}
                                 }
-                                LockEditableTarget.DATE -> {
-                                    focus = Element.LOCK_CLOCK
-                                    clockSubTab = 1
-                                    inspectorOpen = true
-                                }
-                                LockEditableTarget.NOTIFS -> {
-                                    focus = Element.LOCK_NOTIFICATIONS
-                                    inspectorOpen = true
-                                }
-                                LockEditableTarget.UDFPS,
-                                LockEditableTarget.SHORTCUT_START,
-                                LockEditableTarget.SHORTCUT_END -> {
-                                    focus = null
-                                    inspectorOpen = true
-                                }
-                                null -> {}
                             }
                         },
                         onDraft = ::streamTransformDraft,
@@ -351,6 +526,15 @@ fun EditorScreen(
                                 inspectorOpen = false
                             }
                         },
+                        multiSelectedLayers = multiSelectedLayers,
+                        onToggleMultiSelectLayer = { layerId ->
+                            showLayers = false
+                            inspectorOpen = false
+                            multiSelectedLayers =
+                                if (layerId in multiSelectedLayers) multiSelectedLayers - layerId
+                                else multiSelectedLayers + layerId
+                        },
+                        onClearMultiSelect = { multiSelectedLayers = emptySet() },
                     )
                 }
                 StudioSurface.SHADE -> {
@@ -368,7 +552,8 @@ fun EditorScreen(
                 else -> {}
             }
 
-            // LAYER 2A: High-Contrast Floating Top Translucent HUD (auto-fades to 0 during drag/stretch)
+            // LAYER 2A: High-Contrast Floating Top Translucent HUD (fully omitted in Clean Canvas mode so top elements are 100% touchable!)
+            if (!hideStudioUi || !isKeyguardSurface) {
             Row(
                 modifier =
                     Modifier.align(Alignment.TopCenter)
@@ -443,7 +628,10 @@ fun EditorScreen(
                                     showSurfaceMenu = false
                                     activeSurface = s
                                     focus = if (s == StudioSurface.LOCK_SCREEN) Element.LOCK_CLOCK else null
-                                    lockTarget = if (s == StudioSurface.LOCK_SCREEN) LockEditableTarget.CLOCK else null
+                                    lockTarget =
+                                        if (s == StudioSurface.LOCK_SCREEN || s == StudioSurface.ALWAYS_ON) LockEditableTarget.CLOCK
+                                        else null
+                                    multiSelectedLayers = emptySet()
                                     showLayers = false
                                     inspectorOpen = false
                                 },
@@ -452,29 +640,31 @@ fun EditorScreen(
                     }
                 }
 
-                Surface(
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        showLayers = !showLayers
-                    },
-                    shape = CircleShape,
-                    color =
-                        if (showLayers) colors.primaryContainer
-                        else colors.surfaceContainerHigh.copy(alpha = 0.92f),
-                    contentColor = if (showLayers) colors.onPrimaryContainer else colors.onSurface,
-                    shadowElevation = 4.dp,
-                ) {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Layers,
-                            "Layers",
-                            Modifier.size(19.dp),
-                            tint = if (showLayers) colors.onPrimaryContainer else colors.onSurface,
-                        )
+                if (activeSurface != StudioSurface.NAVBAR_IME) {
+                    Surface(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            showLayers = !showLayers
+                        },
+                        shape = CircleShape,
+                        color =
+                            if (showLayers) colors.primaryContainer
+                            else colors.surfaceContainerHigh.copy(alpha = 0.92f),
+                        contentColor = if (showLayers) colors.onPrimaryContainer else colors.onSurface,
+                        shadowElevation = 4.dp,
+                    ) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Layers,
+                                "Layers",
+                                Modifier.size(19.dp),
+                                tint = if (showLayers) colors.onPrimaryContainer else colors.onSurface,
+                            )
+                        }
                     }
                 }
 
-                if (activeSurface == StudioSurface.LOCK_SCREEN && activeTransform != ClockTransformModel.DEFAULT) {
+                if (isKeyguardSurface && activeTransform != ClockTransformModel.DEFAULT) {
                     Surface(
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -508,35 +698,387 @@ fun EditorScreen(
                     }
                 }
             }
+            }
 
-            // LAYER 2B: Floating Component Hierarchy Popover (Layers Tree)
-            AnimatedVisibility(
-                visible = showLayers && !isManipulating,
-                enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                exit = fadeOut() + scaleOut(targetScale = 0.92f),
-                modifier =
-                    Modifier.align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 60.dp, end = 12.dp),
-            ) {
-                StudioHierarchyPanel(
-                    surface = activeSurface,
-                    selectedNodeId = null,
-                    onSelectNode = { node ->
-                        showLayers = false
-                        if (node.id == "lock_udfps") {
-                            lockTarget = LockEditableTarget.UDFPS
-                            focus = null
-                            inspectorOpen = true
-                        } else {
+            // LAYER 2B: Photoshop-Style Layer Stack Drawer (Lock Screen & AOD) OR Component Hierarchy Popover
+            if (isKeyguardSurface) {
+                AnimatedVisibility(
+                    visible = showLayers && !isManipulating,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    StudioLayersSheet(
+                        layerOrder = activeTransform.layerOrder,
+                        hiddenLayers = activeTransform.hiddenLayers,
+                        lockedLayers = lockedLayers,
+                        selectedLayerId = lockTarget?.toLayerId(selectedStickerId),
+                        stickerLayerIds = activeTransform.stickerLayerIds(),
+                        groups = activeTransform.groups,
+                        onToggleGroupClockDate = {
+                            commitTransform(activeTransform.toggleGroupPair("clock", "date"))
+                        },
+                        onToggleGroupLayer = { id ->
+                            commitTransform(activeTransform.toggleLayerInPrimaryGroup(id))
+                        },
+                        onUngroupAll = {
+                            commitTransform(activeTransform.copy(groups = emptyList()))
+                        },
+                        onSelectLayer = { id ->
+                            if (id.startsWith("sticker:")) {
+                                selectedStickerId = id.removePrefix("sticker:")
+                                lockTarget = LockEditableTarget.STICKER
+                                focus = null
+                            } else {
+                                selectedStickerId = null
+                                layerIdToTarget(id)?.let { lockTarget = it }
+                            }
+                        },
+                        onUpdateOrder = { nextOrder ->
+                            commitTransform(activeTransform.copy(layerOrder = nextOrder))
+                        },
+                        onToggleHidden = { id ->
+                            val nextHidden =
+                                if (id in activeTransform.hiddenLayers) activeTransform.hiddenLayers - id
+                                else activeTransform.hiddenLayers + id
+                            commitTransform(activeTransform.copy(hiddenLayers = nextHidden))
+                        },
+                        onToggleLocked = { id ->
+                            lockedLayers = if (id in lockedLayers) lockedLayers - id else lockedLayers + id
+                        },
+                        onDeleteStickerLayer = ::deleteSticker,
+                        onResetOrder = {
+                            commitTransform(
+                                activeTransform.copy(
+                                    layerOrder = DEFAULT_STUDIO_LAYER_ORDER,
+                                    hiddenLayers = emptySet(),
+                                )
+                            )
+                            lockedLayers = emptySet()
+                        },
+                        onClose = { showLayers = false },
+                    )
+                }
+            } else if (activeSurface != StudioSurface.NAVBAR_IME) {
+                AnimatedVisibility(
+                    visible = showLayers && !isManipulating,
+                    enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    modifier =
+                        Modifier.align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 60.dp, end = 12.dp),
+                ) {
+                    StudioHierarchyPanel(
+                        surface = activeSurface,
+                        selectedNodeId = null,
+                        onSelectNode = { node ->
+                            showLayers = false
                             focus = node.element
-                            if (node.id == "lock_clock") lockTarget = LockEditableTarget.CLOCK
-                            if (node.id == "lock_notif") lockTarget = LockEditableTarget.NOTIFS
                             inspectorOpen = true
+                        },
+                        onDismiss = { showLayers = false },
+                    )
+                }
+            }
+
+            // LAYER 2B-AOD: Floating Live AOD <-> Lock Screen Morph Scrubber (Real KeyguardPreviewRenderer dozeAmount!)
+            // Placed cleanly in the open lower band above Charging & UDFPS so it NEVER covers the AOD clock!
+            AnimatedVisibility(
+                visible = activeSurface == StudioSurface.ALWAYS_ON && !hideStudioUi && !inspectorOpen && !isManipulating && !showLayers,
+                enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                exit = fadeOut() + scaleOut(targetScale = 0.94f),
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 172.dp, start = 20.dp, end = 20.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = colors.surfaceContainerHigh.copy(alpha = 0.90f),
+                    contentColor = colors.onSurface,
+                    shadowElevation = 6.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (aodPreviewDoze >= 0.5f) "AOD ${(aodPreviewDoze * 100).roundToInt()}%"
+                            else "Lock ${((1f - aodPreviewDoze) * 100).roundToInt()}%",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary,
+                        )
+                        Slider(
+                            value = aodPreviewDoze,
+                            onValueChange = {
+                                aodMorphPlaying = false
+                                aodPreviewDoze = it
+                            },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.weight(1f).height(28.dp),
+                        )
+                        FilterChip(
+                            selected = aodMorphPlaying,
+                            onClick = { aodMorphPlaying = !aodMorphPlaying },
+                            leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, Modifier.size(14.dp)) },
+                            label = { Text(if (aodMorphPlaying) "Stop" else "Morph", fontSize = 11.sp) },
+                        )
+                    }
+                }
+            }
+
+            // LAYER 2B1: Floating Multi-Select Group Bar (on Long-Press) OR Per-Component Quick Bar
+            AnimatedVisibility(
+                visible =
+                    isKeyguardSurface &&
+                        !hideStudioUi &&
+                        (multiSelectedLayers.isNotEmpty() || lockTarget != null) &&
+                        !inspectorOpen &&
+                        !isManipulating &&
+                        !showLayers,
+                enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                exit = fadeOut() + scaleOut(targetScale = 0.94f),
+                modifier =
+                    Modifier.align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = if (isFullBleedStage) 94.dp else 60.dp),
+            ) {
+                if (multiSelectedLayers.isNotEmpty()) {
+                    val selCount = multiSelectedLayers.size
+                    val anyGrouped = multiSelectedLayers.any { activeTransform.groupFor(it) != null }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
+                            contentColor = colors.onSurface,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Text(
+                                text = if (selCount == 1) "1 selected · Tap more" else "$selCount selected",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            )
                         }
-                    },
-                    onDismiss = { showLayers = false },
-                )
+                        if (selCount >= 2) {
+                            Surface(
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                    commitTransform(activeTransform.groupLayers(multiSelectedLayers))
+                                    multiSelectedLayers = emptySet()
+                                },
+                                shape = CircleShape,
+                                color = colors.primary,
+                                contentColor = colors.onPrimary,
+                                shadowElevation = 4.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Link, null, Modifier.size(14.dp))
+                                    Text("Group ($selCount)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        if (anyGrouped) {
+                            Surface(
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                    commitTransform(activeTransform.ungroupLayers(multiSelectedLayers))
+                                    multiSelectedLayers = emptySet()
+                                },
+                                shape = CircleShape,
+                                color = colors.errorContainer.copy(alpha = 0.94f),
+                                contentColor = colors.onErrorContainer,
+                                shadowElevation = 4.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.LinkOff, null, Modifier.size(14.dp))
+                                    Text("Unlink", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                multiSelectedLayers = emptySet()
+                            },
+                            shape = CircleShape,
+                            color = colors.surfaceContainerHigh.copy(alpha = 0.92f),
+                            contentColor = colors.onSurface,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Close, "Cancel multi-select", Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                } else {
+                    val tgt = lockTarget
+                    if (tgt != null) {
+                        val isAod = activeSurface == StudioSurface.ALWAYS_ON
+                        val targetName = when (tgt) {
+                            LockEditableTarget.CLOCK -> if (isAod) "AOD Clock" else "Clock"
+                            LockEditableTarget.DATE -> if (isAod) "AOD Date" else "Date"
+                            LockEditableTarget.NOTIFS -> if (isAod) "AOD Notifs" else "Messages"
+                            LockEditableTarget.CHARGING -> "Charging"
+                            LockEditableTarget.SHORTCUT_START, LockEditableTarget.SHORTCUT_END -> "Shortcuts"
+                            LockEditableTarget.UDFPS -> "UDFPS"
+                            LockEditableTarget.STICKER -> "Photo"
+                        }
+                        val layerId = tgt.toLayerId(selectedStickerId)
+                        val groupable = tgt in setOf(
+                            LockEditableTarget.CLOCK,
+                            LockEditableTarget.DATE,
+                            LockEditableTarget.NOTIFS,
+                            LockEditableTarget.CHARGING,
+                            LockEditableTarget.STICKER,
+                        )
+                        val currentGroup = if (groupable) activeTransform.groupFor(layerId) else null
+                        val supportsAodSync =
+                            isAod && (tgt == LockEditableTarget.CLOCK || tgt == LockEditableTarget.DATE)
+                        val isAodCustom = when (tgt) {
+                            LockEditableTarget.CLOCK -> activeTransform.aodCustomClock
+                            LockEditableTarget.DATE -> activeTransform.aodCustomDate
+                            else -> false
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (supportsAodSync) {
+                                Surface(
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        val updated = when (tgt) {
+                                            LockEditableTarget.CLOCK ->
+                                                if (isAodCustom) activeTransform.resetTarget(LockEditableTarget.CLOCK, isAod = true)
+                                                else activeTransform.updateClockForMode(isAod = true)
+                                            LockEditableTarget.DATE ->
+                                                if (isAodCustom) activeTransform.resetTarget(LockEditableTarget.DATE, isAod = true)
+                                                else activeTransform.updateDateForMode(isAod = true)
+                                            LockEditableTarget.NOTIFS,
+                                            LockEditableTarget.CHARGING,
+                                            LockEditableTarget.UDFPS,
+                                            LockEditableTarget.SHORTCUT_START,
+                                            LockEditableTarget.SHORTCUT_END,
+                                            LockEditableTarget.STICKER -> activeTransform
+                                        }
+                                        commitTransform(updated)
+                                    },
+                                    shape = CircleShape,
+                                    color =
+                                        if (!isAodCustom) colors.secondaryContainer.copy(alpha = 0.94f)
+                                        else colors.tertiaryContainer.copy(alpha = 0.94f),
+                                    contentColor =
+                                        if (!isAodCustom) colors.onSecondaryContainer
+                                        else colors.onTertiaryContainer,
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            if (!isAodCustom) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                            null,
+                                            Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = if (!isAodCustom) "Synced · Unlock" else "Custom · Sync",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                        commitTransform(
+                                            activeTransform.resetTarget(
+                                                target = tgt,
+                                                stickerId = selectedStickerId,
+                                                isAod = isAod,
+                                            )
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = colors.surfaceContainerHigh.copy(alpha = 0.90f),
+                                    contentColor = colors.onSurface,
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, null, Modifier.size(13.dp), tint = colors.primary)
+                                        Text(
+                                            text = "Reset $targetName",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (groupable) {
+                                val isGrouped = currentGroup != null
+                                Surface(
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        if (isGrouped) {
+                                            commitTransform(activeTransform.ungroupLayer(layerId))
+                                        } else {
+                                            // Enter interactive multi-select with current layer selected so user can tap any partner(s)!
+                                            multiSelectedLayers = setOf(layerId)
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color =
+                                        if (isGrouped) colors.primaryContainer.copy(alpha = 0.94f)
+                                        else colors.surfaceContainerHigh.copy(alpha = 0.90f),
+                                    contentColor =
+                                        if (isGrouped) colors.onPrimaryContainer else colors.onSurface,
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            if (isGrouped) Icons.Rounded.LinkOff else Icons.Rounded.Link,
+                                            null,
+                                            Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = if (isGrouped) "Unlink (${currentGroup.size})" else "Select Group",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // LAYER 2B2: Top 2-Phase Clock Preview Pill on Lock Screen (Auto 2-Phase mode!)
@@ -544,6 +1086,7 @@ fun EditorScreen(
             AnimatedVisibility(
                 visible =
                     activeSurface == StudioSurface.LOCK_SCREEN &&
+                        !hideStudioUi &&
                         prefs[Prefs.largeClock] == ClockPhaseMode.AUTO &&
                         !inspectorOpen &&
                         !isManipulating &&
@@ -553,7 +1096,7 @@ fun EditorScreen(
                 modifier =
                     Modifier.align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 98.dp),
+                        .padding(top = if (isFullBleedStage) 136.dp else 102.dp),
             ) {
                 Surface(
                     shape = CircleShape,
@@ -590,12 +1133,14 @@ fun EditorScreen(
                 }
             }
 
-            // LAYER 2C: Unobstructed Mid-Right Floating Vertical Tool Rail on Lock Screen!
-            // Keeps the ENTIRE bottom strip (Left Shortcut + Charging Text + UDFPS + Right Shortcut)
-            // 100% open & directly tappable on the live canvas.
-            if (activeSurface == StudioSurface.LOCK_SCREEN) {
+            // LAYER 2C: Unobstructed Mid-Right Floating Vertical Tool Rail on Lock Screen & AOD!
+            // Keeps the ENTIRE bottom strip (Shortcuts, Charging, UDFPS) 100% uncovered!
+            // NAVBAR_IME uses the top-bar Customize button so the entire screen stays symmetrically centered.
+            if (activeSurface == StudioSurface.LOCK_SCREEN ||
+                activeSurface == StudioSurface.ALWAYS_ON
+            ) {
                 AnimatedVisibility(
-                    visible = !inspectorOpen && !isManipulating,
+                    visible = !hideStudioUi && !inspectorOpen && !isManipulating && !showLayers,
                     enter = fadeIn() + scaleIn(initialScale = 0.92f),
                     exit = fadeOut() + scaleOut(targetScale = 0.92f),
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
@@ -612,68 +1157,142 @@ fun EditorScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             SideRailActionButton(
+                                icon = Icons.Rounded.VisibilityOff,
+                                contentDescription = "Hide Studio UI (Clean Canvas)",
+                                highlighted = false,
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    hideStudioUi = true
+                                },
+                            )
+                            SideRailActionButton(
                                 icon = Icons.Rounded.Tune,
                                 contentDescription = "Customize",
                                 highlighted = true,
                                 onClick = {
                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    if (focus == null) focus = Element.LOCK_CLOCK
+                                    if (activeSurface == StudioSurface.LOCK_SCREEN && focus == null) focus = Element.LOCK_CLOCK
                                     inspectorOpen = true
                                 },
                             )
-                            SideRailActionButton(
-                                icon = Icons.Rounded.Wallpaper,
-                                contentDescription = "Depth & Wallpaper",
-                                highlighted = focus == Element.LOCK_WALLPAPER,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    lockTarget = null
-                                    focus = Element.LOCK_WALLPAPER
-                                    inspectorOpen = true
-                                },
-                            )
-                            SideRailActionButton(
-                                icon =
-                                    if (lockView == LockView.NOTIFICATIONS) Icons.Rounded.Notifications
-                                    else Icons.Rounded.NotificationsOff,
-                                contentDescription = "Toggle 2-Phase Notifications Preview",
-                                highlighted = lockView == LockView.NOTIFICATIONS,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onLockView(
-                                        if (lockView == LockView.NOTIFICATIONS) LockView.CLEAR
-                                        else LockView.NOTIFICATIONS
-                                    )
-                                },
-                            )
-                            SideRailActionButton(
-                                icon = Icons.Rounded.FlashlightOn,
-                                contentDescription = "Lock Screen Shortcuts",
-                                highlighted =
-                                    lockTarget == LockEditableTarget.SHORTCUT_START ||
-                                        lockTarget == LockEditableTarget.SHORTCUT_END,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    lockTarget = LockEditableTarget.SHORTCUT_START
-                                    focus = null
-                                    inspectorOpen = true
-                                },
-                            )
-                            SideRailActionButton(
-                                icon = Icons.Rounded.Fingerprint,
-                                contentDescription = "UDFPS",
-                                highlighted = lockTarget == LockEditableTarget.UDFPS,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    lockTarget = LockEditableTarget.UDFPS
-                                    focus = null
-                                    inspectorOpen = true
-                                },
-                            )
+                            if (isKeyguardSurface) {
+                                SideRailActionButton(
+                                    icon = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = "Add Photo Sticker",
+                                    highlighted = lockTarget == LockEditableTarget.STICKER,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        stickerPicker.launch(arrayOf("image/*"))
+                                    },
+                                )
+                            }
+                            if (activeSurface == StudioSurface.LOCK_SCREEN) {
+                                SideRailActionButton(
+                                    icon = Icons.Rounded.Wallpaper,
+                                    contentDescription = "Depth & Wallpaper",
+                                    highlighted = focus == Element.LOCK_WALLPAPER,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        lockTarget = null
+                                        focus = Element.LOCK_WALLPAPER
+                                        inspectorOpen = true
+                                    },
+                                )
+                                SideRailActionButton(
+                                    icon =
+                                        if (lockView == LockView.NOTIFICATIONS) Icons.Rounded.Notifications
+                                        else Icons.Rounded.NotificationsOff,
+                                    contentDescription = "Toggle 2-Phase Notifications Preview",
+                                    highlighted = lockView == LockView.NOTIFICATIONS,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        onLockView(
+                                            if (lockView == LockView.NOTIFICATIONS) LockView.CLEAR
+                                            else LockView.NOTIFICATIONS
+                                        )
+                                    },
+                                )
+                                SideRailActionButton(
+                                    icon = Icons.Rounded.BatteryChargingFull,
+                                    contentDescription = "Lock Screen Charging",
+                                    highlighted = lockTarget == LockEditableTarget.CHARGING,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        lockTarget = LockEditableTarget.CHARGING
+                                        focus = null
+                                        inspectorOpen = true
+                                    },
+                                )
+                                SideRailActionButton(
+                                    icon = Icons.Rounded.FlashlightOn,
+                                    contentDescription = "Lock Screen Shortcuts",
+                                    highlighted =
+                                        lockTarget == LockEditableTarget.SHORTCUT_START ||
+                                            lockTarget == LockEditableTarget.SHORTCUT_END,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        lockTarget = LockEditableTarget.SHORTCUT_START
+                                        focus = null
+                                        inspectorOpen = true
+                                    },
+                                )
+                                SideRailActionButton(
+                                    icon = Icons.Rounded.Fingerprint,
+                                    contentDescription = "UDFPS",
+                                    highlighted = lockTarget == LockEditableTarget.UDFPS,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        lockTarget = LockEditableTarget.UDFPS
+                                        focus = null
+                                        inspectorOpen = true
+                                    },
+                                )
+                            } else if (activeSurface == StudioSurface.ALWAYS_ON) {
+                                SideRailActionButton(
+                                    icon = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Preview Lock <-> AOD Morph",
+                                    highlighted = aodMorphPlaying,
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        aodMorphPlaying = !aodMorphPlaying
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            } else {
+
+                // Clean Canvas Mode restore pill tucked unobtrusively at bottom-right so 100% of top canvas is open!
+                AnimatedVisibility(
+                    visible = hideStudioUi && !inspectorOpen && !isManipulating && !showLayers,
+                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 14.dp, bottom = 14.dp),
+                ) {
+                    Surface(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            hideStudioUi = false
+                        },
+                        shape = CircleShape,
+                        color = colors.surfaceContainerHigh.copy(alpha = 0.88f),
+                        contentColor = colors.onSurface,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Rounded.Visibility, "Show Studio UI", Modifier.size(16.dp), tint = colors.primary)
+                            Text("Show UI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            } else if (activeSurface != StudioSurface.NAVBAR_IME) {
                 AnimatedVisibility(
                     visible = !inspectorOpen && !isManipulating,
                     enter = slideInVertically { it } + fadeIn(),
@@ -732,9 +1351,20 @@ fun EditorScreen(
                     surface = activeSurface,
                     focus = focus,
                     lockTarget = lockTarget,
+                    selectedStickerId = selectedStickerId,
+                    onSelectSticker = { sid ->
+                        selectedStickerId = sid
+                        if (sid != null) {
+                            lockTarget = LockEditableTarget.STICKER
+                            focus = null
+                        }
+                    },
+                    onAddPhotoSticker = { stickerPicker.launch(arrayOf("image/*")) },
+                    onDeleteSticker = ::deleteSticker,
                     onFocus = { el, tgt ->
                         focus = el
                         lockTarget = tgt
+                        if (tgt != LockEditableTarget.STICKER) selectedStickerId = null
                     },
                     clockSubTab = clockSubTab,
                     onClockSubTab = { clockSubTab = it },
@@ -784,6 +1414,10 @@ private fun ContextualInspectorSheet(
     surface: StudioSurface,
     focus: Element?,
     lockTarget: LockEditableTarget?,
+    selectedStickerId: String?,
+    onSelectSticker: (String?) -> Unit,
+    onAddPhotoSticker: () -> Unit,
+    onDeleteSticker: (String) -> Unit,
     onFocus: (Element?, LockEditableTarget?) -> Unit,
     clockSubTab: Int,
     onClockSubTab: (Int) -> Unit,
@@ -834,7 +1468,8 @@ private fun ContextualInspectorSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val isCustomTarget =
-                        lockTarget == LockEditableTarget.UDFPS ||
+                        lockTarget == LockEditableTarget.CHARGING ||
+                            lockTarget == LockEditableTarget.UDFPS ||
                             lockTarget == LockEditableTarget.SHORTCUT_START ||
                             lockTarget == LockEditableTarget.SHORTCUT_END
                     if (surface == StudioSurface.LOCK_SCREEN && !isCustomTarget && (focus == Element.LOCK_CLOCK || focus == null)) {
@@ -869,6 +1504,8 @@ private fun ContextualInspectorSheet(
                     } else {
                         val headerTitle =
                             when {
+                                surface == StudioSurface.LOCK_SCREEN && lockTarget == LockEditableTarget.CHARGING ->
+                                    "Lock Screen Charging"
                                 surface == StudioSurface.LOCK_SCREEN && lockTarget == LockEditableTarget.UDFPS ->
                                     "UDFPS Fingerprint"
                                 surface == StudioSurface.LOCK_SCREEN &&
@@ -905,7 +1542,11 @@ private fun ContextualInspectorSheet(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(surface.elements, key = { it.name }) { el ->
                                     FilterChip(
-                                        selected = lockTarget != LockEditableTarget.UDFPS && !isShortcutsActive && (focus ?: Element.LOCK_CLOCK) == el,
+                                        selected = lockTarget != LockEditableTarget.UDFPS &&
+                                            lockTarget != LockEditableTarget.CHARGING &&
+                                            lockTarget != LockEditableTarget.STICKER &&
+                                            !isShortcutsActive &&
+                                            (focus ?: Element.LOCK_CLOCK) == el,
                                         onClick = {
                                             val tgt =
                                                 when (el) {
@@ -917,6 +1558,32 @@ private fun ContextualInspectorSheet(
                                         },
                                         leadingIcon = { Icon(el.icon, null, Modifier.size(16.dp)) },
                                         label = { Text(stringResource(el.title)) },
+                                    )
+                                }
+                                item(key = "lock_photos_tab") {
+                                    FilterChip(
+                                        selected = lockTarget == LockEditableTarget.STICKER,
+                                        onClick = {
+                                            onFocus(null, LockEditableTarget.STICKER)
+                                            if (selectedStickerId == null) {
+                                                onSelectSticker(transform.stickers.firstOrNull()?.id)
+                                            }
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(16.dp)) },
+                                        label = {
+                                            Text(
+                                                if (transform.stickers.isEmpty()) "Photos"
+                                                else "Photos (${transform.stickers.size})"
+                                            )
+                                        },
+                                    )
+                                }
+                                item(key = "lock_charging_tab") {
+                                    FilterChip(
+                                        selected = lockTarget == LockEditableTarget.CHARGING,
+                                        onClick = { onFocus(null, LockEditableTarget.CHARGING) },
+                                        leadingIcon = { Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.size(16.dp)) },
+                                        label = { Text("Charging") },
                                     )
                                 }
                                 item(key = "lock_shortcuts_tab") {
@@ -937,9 +1604,56 @@ private fun ContextualInspectorSheet(
                                 }
                             }
                         }
-                        if (lockTarget == LockEditableTarget.UDFPS) {
+                        if (lockTarget == LockEditableTarget.STICKER) {
+                            item(key = "lock_stickers_section") {
+                                LockStickersInspectorSection(
+                                    transform = transform,
+                                    selectedStickerId = selectedStickerId,
+                                    onSelectSticker = onSelectSticker,
+                                    onAddPhotoSticker = onAddPhotoSticker,
+                                    onDraftTransform = onDraftTransform,
+                                    onCommitTransform = onCommitTransform,
+                                    onDeleteSticker = onDeleteSticker,
+                                )
+                            }
+                        } else if (lockTarget == LockEditableTarget.CHARGING) {
+                            item(key = "lock_charging_section") {
+                                LockScreenChargingCustomizerSection(
+                                    prefs = prefs,
+                                    transform = transform,
+                                    onDraftTransform = onDraftTransform,
+                                    onCommitTransform = onCommitTransform,
+                                )
+                            }
+                        } else if (lockTarget == LockEditableTarget.UDFPS) {
                             item(key = "lock_udfps_section") {
-                                UdfpsCustomizerSection(prefs = prefs)
+                                UdfpsCustomizerSection(
+                                    prefs = prefs,
+                                    transform = transform,
+                                    onCommitTransform = onCommitTransform,
+                                )
+                            }
+                            item(key = "lock_udfps_scale") {
+                                StudioCard("UDFPS Visual Scale") {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Icon Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("${(transform.udfpsScale * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    Slider(
+                                        value = transform.udfpsScale,
+                                        onValueChange = { onDraftTransform(transform.copy(udfpsScale = it)) },
+                                        onValueChangeFinished = { onCommitTransform(transform) },
+                                        valueRange = 0.75f..1.35f,
+                                    )
+                                    TextButton(
+                                        onClick = { onCommitTransform(transform.resetTarget(LockEditableTarget.UDFPS)) },
+                                        modifier = Modifier.align(Alignment.End),
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Reset UDFPS")
+                                    }
+                                }
                             }
                         } else if (isShortcutsActive) {
                             item(key = "lock_shortcuts_section") {
@@ -955,6 +1669,18 @@ private fun ContextualInspectorSheet(
                                         )
                                     },
                                 )
+                            }
+                            item(key = "lock_shortcuts_reset") {
+                                Box(Modifier.fillMaxWidth()) {
+                                    TextButton(
+                                        onClick = { onCommitTransform(transform.resetTarget(LockEditableTarget.SHORTCUT_START)) },
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Reset Shortcuts")
+                                    }
+                                }
                             }
                         } else {
                             when (focus ?: Element.LOCK_CLOCK) {
@@ -1045,7 +1771,27 @@ private fun ContextualInspectorSheet(
                                         EntryList(Element.LOCK_NOTIFICATIONS.entries, prefs, editor)
                                     }
                                     item(key = "lock_notifs_pos") {
-                                        StudioCard("Notifications Position") {
+                                        StudioCard("Messages Position, Size & Rotation") {
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                                Text("${(transform.notifScale * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                                            }
+                                            Slider(
+                                                value = transform.notifScale,
+                                                onValueChange = { onDraftTransform(transform.copy(notifScale = it)) },
+                                                onValueChangeFinished = { onCommitTransform(transform) },
+                                                valueRange = 0.65f..1.35f,
+                                            )
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Rotation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                                Text("${transform.notifRotationDeg.roundToInt()}°", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                                            }
+                                            Slider(
+                                                value = transform.notifRotationDeg,
+                                                onValueChange = { onDraftTransform(transform.copy(notifRotationDeg = it)) },
+                                                onValueChangeFinished = { onCommitTransform(transform) },
+                                                valueRange = -15f..15f,
+                                            )
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                                 Text("Vertical Offset", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                                 Text("${transform.notifOffsetYDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
@@ -1054,8 +1800,16 @@ private fun ContextualInspectorSheet(
                                                 value = transform.notifOffsetYDp,
                                                 onValueChange = { onDraftTransform(transform.copy(notifOffsetYDp = it)) },
                                                 onValueChangeFinished = { onCommitTransform(transform) },
-                                                valueRange = -120f..240f,
+                                                valueRange = -240f..380f,
                                             )
+                                            TextButton(
+                                                onClick = { onCommitTransform(transform.resetTarget(LockEditableTarget.NOTIFS)) },
+                                                modifier = Modifier.align(Alignment.End),
+                                            ) {
+                                                Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Reset Messages")
+                                            }
                                         }
                                     }
                                 }
@@ -1077,6 +1831,11 @@ private fun ContextualInspectorSheet(
                             }
                         }
                     }
+                    StudioSurface.GLASS_BLUR -> {
+                        item(key = "glass_blur_dedicated") {
+                            KacaGlassControlsPanel(prefs = prefs)
+                        }
+                    }
                     StudioSurface.HOME_SCREEN -> {
                         item(key = "home_icons") {
                             IconsEditor(prefs[Prefs.theme])
@@ -1096,13 +1855,24 @@ private fun ContextualInspectorSheet(
                         item(key = "aod_switch") {
                             EntryList(Element.AOD_DISPLAY.entries, prefs, editor)
                         }
-                        item(key = "aod_controls") {
-                            AodControlsPanel(prefs = prefs)
+                        item(key = "aod_stickers") {
+                            LockStickersInspectorSection(
+                                transform = transform,
+                                selectedStickerId = selectedStickerId,
+                                onSelectSticker = onSelectSticker,
+                                onAddPhotoSticker = onAddPhotoSticker,
+                                onDraftTransform = onDraftTransform,
+                                onCommitTransform = onCommitTransform,
+                                onDeleteSticker = onDeleteSticker,
+                            )
                         }
-                    }
-                    StudioSurface.UDFPS_BIOMETRICS -> {
-                        item(key = "udfps_dedicated") {
-                            UdfpsCustomizerSection(prefs = prefs)
+                        item(key = "aod_controls") {
+                            AodControlsPanel(
+                                prefs = prefs,
+                                transform = transform,
+                                onDraftTransform = onDraftTransform,
+                                onCommitTransform = onCommitTransform,
+                            )
                         }
                     }
                     StudioSurface.SCREEN_TRANSITIONS -> {
@@ -1137,6 +1907,7 @@ private fun ClockEffectsAndStretchPanel(
     onDraft: (ClockTransformModel) -> Unit,
     onCommit: (ClockTransformModel) -> Unit,
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StudioCard("Calendar & Date Style") {
@@ -1190,9 +1961,77 @@ private fun ClockEffectsAndStretchPanel(
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Date Horizontal Offset", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${transform.dateOffsetXDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = transform.dateOffsetXDp,
+                onValueChange = { onDraft(transform.copy(dateOffsetXDp = it)) },
+                onValueChangeFinished = { onCommit(transform) },
+                valueRange = -220f..220f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Date Vertical Offset", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${transform.dateOffsetYDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = transform.dateOffsetYDp,
+                onValueChange = { onDraft(transform.copy(dateOffsetYDp = it)) },
+                onValueChangeFinished = { onCommit(transform) },
+                valueRange = -280f..520f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Date Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${(transform.dateScale * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = transform.dateScale,
+                onValueChange = { onDraft(transform.copy(dateScale = it)) },
+                onValueChangeFinished = { onCommit(transform) },
+                valueRange = 0.55f..2.00f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Date Rotation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${transform.dateRotationDeg.roundToInt()}°", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = transform.dateRotationDeg,
+                onValueChange = { onDraft(transform.copy(dateRotationDeg = it)) },
+                onValueChangeFinished = { onCommit(transform) },
+                valueRange = -35f..35f,
+            )
+
+            StudioSwitchRow(
+                title = "Show Next Alarm",
+                subtitle = "Include alarm chip beside date inside one bounding box",
+                checked = transform.showAlarm,
+                onCheckedChange = { onCommit(transform.copy(showAlarm = it)) },
+            )
+
+            ComponentColorPaletteRow(
+                title = "Date & Alarm Color",
+                selectedArgb = transform.dateColor,
+                onSelect = { argb -> onCommit(transform.copy(dateColor = argb)) },
+            )
+
+            TextButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    onCommit(transform.resetTarget(LockEditableTarget.DATE))
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Reset Date")
+            }
         }
 
-        StudioCard("Clock Effect") {
+        StudioCard("Clock Effect & Color") {
             ClockEffectVisualGrid(
                 selected = transform.effect,
                 accent = MaterialTheme.colorScheme.primary,
@@ -1200,6 +2039,11 @@ private fun ClockEffectsAndStretchPanel(
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onCommit(transform.copy(effect = ef))
                 },
+            )
+            ComponentColorPaletteRow(
+                title = "Clock Color",
+                selectedArgb = transform.clockColor,
+                onSelect = { argb -> onCommit(transform.copy(clockColor = argb)) },
             )
         }
 
@@ -1247,37 +2091,36 @@ private fun ClockEffectsAndStretchPanel(
 
         StudioCard("Clock, Date & Notifications Layout") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Height Pull / Stretch", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("Height Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Text("${"%.2f".format(transform.scaleY)}×", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
             }
             Slider(
                 value = transform.scaleY,
                 onValueChange = { onDraft(transform.copy(scaleY = it)) },
                 onValueChangeFinished = { onCommit(transform) },
-                valueRange = 0.65f..2.45f,
+                valueRange = 0.35f..4.60f,
             )
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Width Stretch", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("Width Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Text("${"%.2f".format(transform.scaleX)}×", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
             }
             Slider(
                 value = transform.scaleX,
                 onValueChange = { onDraft(transform.copy(scaleX = it)) },
                 onValueChangeFinished = { onCommit(transform) },
-                valueRange = 0.70f..1.55f,
+                valueRange = 0.35f..3.00f,
             )
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Clock Vertical", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                val curBias = transform.effectiveBiasY(false)
-                Text("${(curBias * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                Text("Clock Vertical Offset", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${transform.offsetYDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
             }
             Slider(
-                value = transform.effectiveBiasY(false),
-                onValueChange = { onDraft(transform.copy(biasY = it)) },
+                value = transform.offsetYDp,
+                onValueChange = { onDraft(transform.copy(offsetYDp = it)) },
                 onValueChangeFinished = { onCommit(transform) },
-                valueRange = 0.02f..0.96f,
+                valueRange = -420f..600f,
             )
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1288,7 +2131,7 @@ private fun ClockEffectsAndStretchPanel(
                 value = transform.offsetXDp,
                 onValueChange = { onDraft(transform.copy(offsetXDp = it)) },
                 onValueChangeFinished = { onCommit(transform) },
-                valueRange = -120f..120f,
+                valueRange = -240f..240f,
             )
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1299,7 +2142,7 @@ private fun ClockEffectsAndStretchPanel(
                 value = transform.dateOffsetYDp,
                 onValueChange = { onDraft(transform.copy(dateOffsetYDp = it)) },
                 onValueChangeFinished = { onCommit(transform) },
-                valueRange = -140f..220f,
+                valueRange = -240f..480f,
             )
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1310,20 +2153,47 @@ private fun ClockEffectsAndStretchPanel(
                 value = transform.notifOffsetYDp,
                 onValueChange = { onDraft(transform.copy(notifOffsetYDp = it)) },
                 onValueChangeFinished = { onCommit(transform) },
-                valueRange = -120f..240f,
+                valueRange = -240f..380f,
             )
 
-            if (transform != ClockTransformModel.DEFAULT) {
+            StudioSwitchRow(
+                title = "Hide Status Bar on Lock Screen",
+                subtitle = "Clean full-bleed lock screen without top carrier, signal & battery bar",
+                checked = "status_bar" in transform.hiddenLayers,
+                onCheckedChange = { hide ->
+                    val nextHidden =
+                        if (hide) transform.hiddenLayers + "status_bar"
+                        else transform.hiddenLayers - "status_bar"
+                    onCommit(transform.copy(hiddenLayers = nextHidden))
+                },
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                        onCommit(ClockTransformModel.DEFAULT)
+                        onCommit(transform.resetTarget(LockEditableTarget.CLOCK))
                     },
-                    modifier = Modifier.align(Alignment.End),
                 ) {
                     Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Reset All Positions")
+                    Text("Reset Clock")
+                }
+                if (transform != ClockTransformModel.DEFAULT) {
+                    TextButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            onCommit(ClockTransformModel.DEFAULT)
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset All")
+                    }
                 }
             }
         }

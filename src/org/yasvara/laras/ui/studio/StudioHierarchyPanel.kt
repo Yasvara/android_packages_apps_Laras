@@ -66,18 +66,23 @@ fun hierarchyNodesFor(surface: StudioSurface): List<HierarchyNode> =
         StudioSurface.LOCK_SCREEN ->
             listOf(
                 HierarchyNode("lock_wall", "Wallpaper & Depth", "Subject layer", Icons.Rounded.Wallpaper, 0, Element.LOCK_WALLPAPER),
-                HierarchyNode("lock_clock", "Clock", "8-pt stretch · drag", Icons.Rounded.Schedule, 1, Element.LOCK_CLOCK),
-                HierarchyNode("lock_notif", "Notifications", "Cards & privacy", Icons.Rounded.Notifications, 1, Element.LOCK_NOTIFICATIONS),
-                HierarchyNode("lock_udfps", "UDFPS Sensor", "Icon & pulse", Icons.Rounded.Fingerprint, 1, null),
+                HierarchyNode("lock_clock", "Clock", "Resize · rotate · drag", Icons.Rounded.Schedule, 1, Element.LOCK_CLOCK),
+                HierarchyNode("lock_notif", "Notifications", "Messages · scale · drag", Icons.Rounded.Notifications, 1, Element.LOCK_NOTIFICATIONS),
+                HierarchyNode("lock_charging", "Lock Charging", "Live wattage & style", Icons.Rounded.BatteryChargingFull, 1, null),
+                HierarchyNode("lock_udfps", "UDFPS Sensor", "Icon & 12 unlock FX", Icons.Rounded.Fingerprint, 1, null),
             )
         StudioSurface.SHADE ->
             listOf(
                 HierarchyNode("sb_clock", "Status Clock", "Drag L / C / R", Icons.Rounded.Schedule, 0, Element.STATUS_BAR_CLOCK),
                 HierarchyNode("sb_icons", "Status Icons", "Pack & per-icon", Icons.Rounded.SignalCellular4Bar, 0, Element.STATUS_BAR_ICONS),
                 HierarchyNode("sb_bat", "Battery", "Style & %", Icons.Rounded.BatteryChargingFull, 0, Element.STATUS_BAR_BATTERY),
-                HierarchyNode("qs_panel", "Quick Settings", "AOSP / HyperOS / ColorOS", Icons.Rounded.Tune, 0, Element.QUICK_SETTINGS),
-                HierarchyNode("qs_blur", "Kaca Glass", "Live backdrop", Icons.Rounded.BlurOn, 1, Element.QUICK_SETTINGS),
+                HierarchyNode("qs_panel", "Quick Settings", "Layout · columns · tiles", Icons.Rounded.Tune, 0, Element.QUICK_SETTINGS),
                 HierarchyNode("qs_power", "Power & Volume", "Skins & restart", Icons.Rounded.PowerSettingsNew, 1, Element.QUICK_SETTINGS),
+            )
+        StudioSurface.GLASS_BLUR ->
+            listOf(
+                HierarchyNode("glass_backdrop", "Backdrop Blur", "Wallpaper optical blur", Icons.Rounded.BlurOn, 0, null),
+                HierarchyNode("glass_surface", "Liquid Glass Surface", "Bevel · dispersion · rim", Icons.Rounded.BlurOn, 1, null),
             )
         StudioSurface.HOME_SCREEN ->
             listOf(
@@ -85,38 +90,32 @@ fun hierarchyNodesFor(surface: StudioSurface): List<HierarchyNode> =
             )
         StudioSurface.NAVBAR_IME ->
             listOf(
-                HierarchyNode("nav_ime", "System Keyboard", "Live IME chin", Icons.Rounded.Keyboard, 0, null),
-                HierarchyNode("nav_pill", "Gesture Pill", "Width · height · alpha", Icons.Rounded.SpaceBar, 0, null),
+                HierarchyNode("nav_ime", "System Keyboard", "Live IME chin & arrows", Icons.Rounded.Keyboard, 0, null),
+                HierarchyNode("nav_pill", "Navigation Bar", "6 styles · 2D resize · hint", Icons.Rounded.SpaceBar, 0, null),
             )
         StudioSurface.FONTS_EMOJI ->
             listOf(
-                HierarchyNode("fe_font", "System Font", "A–Z & scale", Icons.Rounded.FontDownload, 0, null),
-                HierarchyNode("fe_emoji", "Color Emoji", "SFNT hot-reload", Icons.Rounded.Apps, 0, null),
+                HierarchyNode("fe_font", "System Font", "Unicode symbols & scale", Icons.Rounded.FontDownload, 0, null),
+                HierarchyNode("fe_emoji", "Color Emoji", "Searchable explorer & packs", Icons.Rounded.Apps, 0, null),
             )
         StudioSurface.ALWAYS_ON ->
             listOf(
-                HierarchyNode("aod_master", "Always-On Display", "Full-Screen · Partial OLED", Icons.Rounded.Schedule, 0, Element.AOD_DISPLAY),
+                HierarchyNode("aod_master", "Always-On Display", "Real AOD · Morph · Layers", Icons.Rounded.Schedule, 0, Element.AOD_DISPLAY),
                 HierarchyNode("aod_edge", "AOD Edge Lighting", "Notification perimeter glow", Icons.Rounded.BlurOn, 1, Element.AOD_DISPLAY),
-            )
-        StudioSurface.UDFPS_BIOMETRICS ->
-            listOf(
-                HierarchyNode("udfps_icon", "Sensor Artwork", "7 glyphs · Custom PNG", Icons.Rounded.Fingerprint, 0, null),
-                HierarchyNode("udfps_anim", "Unlock Animation", "12 biometric effects", Icons.Rounded.BlurOn, 1, null),
             )
         StudioSurface.SCREEN_TRANSITIONS ->
             listOf(
-                HierarchyNode("tr_off", "Screen-Off Shaders", "120 Hz GPU & AOD modes", Icons.Rounded.BlurOn, 0, null),
+                HierarchyNode("tr_off", "Screen-Off Shaders", "120 Hz GLSL ColorFade", Icons.Rounded.BlurOn, 0, null),
                 HierarchyNode("tr_on", "Screen-On Wake Bloom", "Radial & curtain reveals", Icons.Rounded.PowerSettingsNew, 1, null),
             )
         StudioSurface.BOOT_LIVEBOOT ->
             listOf(
-                HierarchyNode("boot_anim", "BootAnimation", "bootanimation.zip player", Icons.Rounded.Terminal, 0, null),
-                HierarchyNode("boot_live", "LiveBoot Console", "Second-0 dmesg + logcat", Icons.Rounded.Terminal, 1, null),
+                HierarchyNode("boot_anim", "BootAnimation", "Real bootanimation.zip player", Icons.Rounded.Terminal, 0, null),
+                HierarchyNode("boot_live", "LiveBoot Console", "Real dmesg + logcat console", Icons.Rounded.Terminal, 1, null),
             )
         StudioSurface.CHARGING_EFFECTS ->
             listOf(
-                HierarchyNode("chg_offline", "Offline Charger", "Powered-off charging screen", Icons.Rounded.BatteryChargingFull, 0, null),
-                HierarchyNode("chg_lock", "Lock Screen Charging", "Live wattage & indicator", Icons.Rounded.BatteryChargingFull, 1, null),
+                HierarchyNode("chg_offline", "Offline Charging", "Powered-off charger screen", Icons.Rounded.BatteryChargingFull, 0, null),
             )
         StudioSurface.SYSTEM_SOUNDS ->
             listOf(

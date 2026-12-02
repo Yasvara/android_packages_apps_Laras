@@ -93,6 +93,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1272,6 +1273,184 @@ fun StatusBarVisualPickerPanel(
     }
 }
 
+/**
+ * Dedicated Real-Time Kaca Glass & Blur Inspector Panel:
+ * - Independent Backdrop Blur & Surface Glass archetype selection (0..8 including Custom)
+ * - Live 8-parameter optical sliders writing directly to `blur.custom` CSV
+ */
+@Composable
+fun KacaGlassControlsPanel(
+    prefs: PrefSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val resolver = LocalContext.current.contentResolver
+    val view = LocalView.current
+    val rawTheme = prefs[Prefs.theme]
+    val blur = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "blur") }
+    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+
+    fun readArchId(key: String, defaultId: Int): Int {
+        val raw = blur.opt(key)
+        return when (raw) {
+            is Number -> raw.toInt().coerceIn(0, 8)
+            is String -> KacaPresetParams.idFromName(raw)
+            else -> defaultId
+        }
+    }
+
+    val backdropId = readArchId("backdrop", KacaPresetParams.ARCH_CRYSTAL_FROST)
+    val surfaceId = readArchId("surface", KacaPresetParams.ARCH_LIQUID_GLASS_REGULAR)
+    val customCsv = blur.optString("custom", "")
+    val customParams = remember(customCsv, surfaceId) {
+        KacaPresetParams.fromId(
+            if (surfaceId == KacaPresetParams.ARCH_CUSTOM) KacaPresetParams.ARCH_CUSTOM else surfaceId,
+            customCsv,
+            isDark = true,
+        )
+    }
+
+    val archetypes = listOf(
+        Triple(KacaPresetParams.ARCH_OFF, "Off", Color(0xFF0F172A)),
+        Triple(KacaPresetParams.ARCH_STOCK, "Stock", Color(0xFF334155)),
+        Triple(KacaPresetParams.ARCH_FROSTED_HAZE, "Haze", Color(0xFFA78BFA)),
+        Triple(KacaPresetParams.ARCH_CRYSTAL_FROST, "Crystal", Color(0xFF60A5FA)),
+        Triple(KacaPresetParams.ARCH_LIQUID_GLASS_REGULAR, "Liquid", Color(0xFF38BDF8)),
+        Triple(KacaPresetParams.ARCH_LIQUID_GLASS_CLEAR, "Clear", Color(0xFFE0F2FE)),
+        Triple(KacaPresetParams.ARCH_SATIN_ACRYLIC, "Acrylic", Color(0xFF818CF8)),
+        Triple(KacaPresetParams.ARCH_PRISMATIC_CROWN, "Prismatic", Color(0xFFF472B6)),
+        Triple(KacaPresetParams.ARCH_CUSTOM, "Custom", Color(0xFF34D399)),
+    )
+
+    fun writeCustom(next: KacaPresetParams) {
+        val csv = next.toCustomCsv()
+        YasThemeJson.mutateSection(resolver, "blur") {
+            it.put("backdrop", KacaPresetParams.ARCH_CUSTOM)
+            it.put("surface", KacaPresetParams.ARCH_CUSTOM)
+            it.put("custom", csv)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StudioCard("Surface Glass Archetype (Real-Time AGSL)") {
+            Text(
+                "Drag the glass cards on the live wallpaper above to inspect bevel refraction, chromatic dispersion & rim glow at 120 Hz.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(archetypes, key = { it.first }) { (id, label, tint) ->
+                    val isSel = surfaceId == id
+                    Column(
+                        modifier =
+                            Modifier.width(78.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (isSel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                                )
+                                .border(
+                                    2.dp,
+                                    if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    tick()
+                                    YasThemeJson.mutateSection(resolver, "blur") {
+                                        it.put("surface", id)
+                                        if (id == KacaPresetParams.ARCH_OFF || id == KacaPresetParams.ARCH_CUSTOM) {
+                                            it.put("backdrop", id)
+                                        }
+                                        if (id == KacaPresetParams.ARCH_CUSTOM && it.optString("custom", "").isBlank()) {
+                                            it.put("custom", customParams.toCustomCsv())
+                                        }
+                                    }
+                                }
+                                .padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.72f), MaterialTheme.colorScheme.surface))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(40.dp, 16.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (id == 0) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            )
+                        }
+                        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        StudioCard("Backdrop Blur Archetype") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(archetypes, key = { "bg_${it.first}" }) { (id, label, _) ->
+                    FilterChip(
+                        selected = backdropId == id,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "blur") { it.put("backdrop", id) }
+                        },
+                        label = { Text(label, fontSize = 11.sp) },
+                    )
+                }
+            }
+        }
+
+        StudioCard("Custom Optics Tuner (Live Shader)") {
+            KacaSliderRow("Blur Radius Scale", customParams.radiusScale, 0.2f..2.0f, "${"%.2f".format(customParams.radiusScale)}×") {
+                writeCustom(customParams.copy(radiusScale = it))
+            }
+            KacaSliderRow("Vibrancy", customParams.vibrancy, 0.8f..1.8f, "${"%.2f".format(customParams.vibrancy)}") {
+                writeCustom(customParams.copy(vibrancy = it))
+            }
+            KacaSliderRow("Bevel Refraction", customParams.bevelScale, 0f..2.2f, "${"%.2f".format(customParams.bevelScale)}") {
+                writeCustom(customParams.copy(bevelScale = it))
+            }
+            KacaSliderRow("Chromatic Dispersion", customParams.dispersion, 0f..1.5f, "${"%.2f".format(customParams.dispersion)}") {
+                writeCustom(customParams.copy(dispersion = it))
+            }
+            KacaSliderRow("Crystal Rim Glow", customParams.rimIntensity, 0f..1.5f, "${"%.2f".format(customParams.rimIntensity)}") {
+                writeCustom(customParams.copy(rimIntensity = it))
+            }
+            KacaSliderRow("Tint Opacity", customParams.tintAlpha, 0f..0.65f, "${(customParams.tintAlpha * 100).toInt()}%") {
+                writeCustom(customParams.copy(tintAlpha = it))
+            }
+            KacaSliderRow("Luma Ceiling", customParams.lumaCeiling, 0.4f..1.0f, "${"%.2f".format(customParams.lumaCeiling)}") {
+                writeCustom(customParams.copy(lumaCeiling = it))
+            }
+            KacaSliderRow("Squircle Exponent", customParams.squircleN, 2.0f..6.0f, "${"%.1f".format(customParams.squircleN)}") {
+                writeCustom(customParams.copy(squircleN = it))
+            }
+        }
+    }
+}
+
+@Composable
+private fun KacaSliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    readout: String,
+    onChange: (Float) -> Unit,
+) {
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Text(readout, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+        }
+        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
+    }
+}
+
 @Composable
 fun QsGlassVisualPickerPanel(
     prefs: PrefSnapshot,
@@ -1282,17 +1461,26 @@ fun QsGlassVisualPickerPanel(
     val view = LocalView.current
     val rawTheme = prefs[Prefs.theme]
     val qs = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "qs") }
-    val blur = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "blur") }
     val power = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "powerMenu") }
     val vol = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "volumeDialog") }
+
+    var brightnessMode by remember {
+        mutableIntStateOf(
+            android.provider.Settings.Secure.getInt(
+                resolver,
+                com.android.internal.yasvara.YasvaraSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER,
+                1,
+            ).coerceIn(0, 2)
+        )
+    }
 
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Visual QS Skin Selector
-        StudioCard("Quick Settings Layout") {
+        // Visual QS Skin Selector & Full Layout Controls
+        StudioCard("Quick Settings Layout & Grid") {
             val curQs = qs.optString("style", "aosp")
-            val skins = listOf("aosp" to "AOSP", "hyperos4" to "HyperOS 4", "coloros" to "ColorOS 16")
+            val skins = listOf("aosp" to "AOSP", "hyperos4" to "Control Center", "coloros" to "Split Cards")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 skins.forEach { (id, label) ->
                     QsSkinVisualTile(
@@ -1307,109 +1495,133 @@ fun QsGlassVisualPickerPanel(
                     )
                 }
             }
-            if (curQs != "aosp") {
-                StudioSwitchRow(
-                    title = "Split Shade",
-                    subtitle = "Left swipe for notifications · right for Control Center",
-                    checked = qs.optBoolean("splitSwipe", true),
-                    onCheckedChange = { v ->
-                        tick()
-                        YasThemeJson.mutateSection(resolver, "qs") { it.put("splitSwipe", v) }
-                    },
-                )
-                StudioSwitchRow(
-                    title = "Icon-Only Tiles",
-                    subtitle = "Compact circular/squircle tiles without labels",
-                    checked = qs.optBoolean("wordlessTiles", true),
-                    onCheckedChange = { v ->
-                        tick()
-                        YasThemeJson.mutateSection(resolver, "qs") { it.put("wordlessTiles", v) }
-                    },
-                )
-            }
-        }
 
-        // Visual Kaca Glass Archetype Selector
-        StudioCard("Kaca Glass & Blur") {
-            val curArch = blur.optString("backdrop", "stock_aosp")
-            val archetypes =
-                listOf(
-                    Triple("stock_aosp", "Stock", Color(0xFF334155)),
-                    Triple("hyper_frost", "Hyper Frost", Color(0xFF60A5FA)),
-                    Triple("liquid_glass_regular", "Liquid", Color(0xFF38BDF8)),
-                    Triple("liquid_glass_clear", "Clear", Color(0xFFE0F2FE)),
-                    Triple("frosted_haze", "Haze", Color(0xFFA78BFA)),
-                    Triple("fluent_acrylic", "Acrylic", Color(0xFF818CF8)),
-                    Triple("prismatic_crown", "Prismatic", Color(0xFFF472B6)),
-                    Triple("off", "Off", Color(0xFF0F172A)),
-                )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(archetypes, key = { it.first }) { (id, label, tint) ->
-                    val isSel = curArch == id
-                    Column(
-                        modifier =
-                            Modifier.width(80.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (isSel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
-                                )
-                                .border(
-                                    2.dp,
-                                    if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    RoundedCornerShape(16.dp),
-                                )
-                                .clickable {
-                                    tick()
-                                    YasThemeJson.mutateSection(resolver, "blur") {
-                                        it.put("backdrop", id)
-                                        it.put("surface", id)
-                                    }
-                                }
-                                .padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(tint.copy(alpha = 0.7f), MaterialTheme.colorScheme.surface)
-                                        )
-                                    ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier.size(44.dp, 18.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(
-                                        if (id == "off") Color.Black.copy(alpha = 0.85f)
-                                        else Color.White.copy(alpha = if (id == "liquid_glass_clear") 0.18f else 0.34f)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        Color.White.copy(alpha = if (id == "prismatic_crown") 0.75f else 0.3f),
-                                        RoundedCornerShape(7.dp),
-                                    )
-                            )
-                        }
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                        )
-                    }
+            // Columns selector (3 / 4 / 5)
+            val cols = qs.optInt("columnsPortrait", 4).coerceIn(3, 5)
+            Text("Portrait Columns", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(3, 4, 5).forEach { c ->
+                    FilterChip(
+                        selected = cols == c,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "qs") { it.put("columnsPortrait", c) }
+                        },
+                        label = { Text("$c Cols", fontSize = 12.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
+
+            // Tile Shape selector (Rounded / Squircle / Pill / Circle)
+            val shape = qs.optString("tileShape", "rounded")
+            Text("Tile Corner Shape", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("rounded" to "Rounded", "squircle" to "Squircle", "pill" to "Pill", "circle" to "Circle").forEach { (id, lbl) ->
+                    FilterChip(
+                        selected = shape == id,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "qs") { it.put("tileShape", id) }
+                        },
+                        label = { Text(lbl, fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Color mode selector
+            val colorMode = qs.optString("colorMode", "yasvara_monet")
+            Text("Tile Color Palette", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("yasvara_monet" to "Monet", "hyperos4_semantic" to "Semantic", "hyperos_classic" to "Classic").forEach { (id, lbl) ->
+                    FilterChip(
+                        selected = colorMode == id,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "qs") { it.put("colorMode", id) }
+                        },
+                        label = { Text(lbl, fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // 3-way Brightness Slider (Off / QS Only / QS + Quick QS)
+            Text("Brightness Slider Visibility", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Hidden", 1 to "QS Only", 2 to "QS + QQS").forEach { (mode, lbl) ->
+                    FilterChip(
+                        selected = brightnessMode == mode,
+                        onClick = {
+                            tick()
+                            brightnessMode = mode
+                            runCatching {
+                                android.provider.Settings.Secure.putInt(
+                                    resolver,
+                                    com.android.internal.yasvara.YasvaraSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER,
+                                    mode,
+                                )
+                            }
+                        },
+                        label = { Text(lbl, fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Split Shade & Behavior controls
+            val splitMode = qs.optString("splitMode", "auto")
+            Text("Shade Split Mode", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("auto" to "Auto", "split" to "Split", "unified" to "Unified").forEach { (id, lbl) ->
+                    FilterChip(
+                        selected = splitMode == id,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "qs") {
+                                it.put("splitMode", id)
+                                it.put("splitSwipe", id != "unified")
+                            }
+                        },
+                        label = { Text(lbl, fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            StudioSwitchRow(
+                title = "Swap Split Sides",
+                subtitle = "Pull left for Quick Settings, right for notifications",
+                checked = qs.optBoolean("swapSplitSides", false),
+                onCheckedChange = { v ->
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "qs") { it.put("swapSplitSides", v) }
+                },
+            )
+            StudioSwitchRow(
+                title = "Icon-Only Tiles (Wordless)",
+                subtitle = "Hide labels under compact Quick Settings tiles",
+                checked = qs.optBoolean("wordlessTiles", false),
+                onCheckedChange = { v ->
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "qs") { it.put("wordlessTiles", v) }
+                },
+            )
+            StudioSwitchRow(
+                title = "Expand on Lock Screen",
+                subtitle = "Allow pulling down Quick Settings while locked",
+                checked = qs.optBoolean("lockscreenExpand", true),
+                onCheckedChange = { v ->
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "qs") { it.put("lockscreenExpand", v) }
+                },
+            )
         }
 
         // Visual Power Menu & Volume Panel
         StudioCard("Power & Volume Panel") {
-            val skins = listOf("aosp" to "AOSP", "hyperos4" to "HyperOS 4", "coloros" to "ColorOS 16")
+            val skins = listOf("aosp" to "AOSP", "hyperos4" to "Vertical Pill", "coloros" to "Card Sheet")
             Text("Power Menu", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 skins.forEach { (id, label) ->

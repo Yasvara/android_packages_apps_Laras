@@ -41,20 +41,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,10 +82,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -92,6 +104,8 @@ import java.util.Locale
 import java.util.zip.ZipFile
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -255,12 +269,27 @@ fun SystemEffectsLiveCanvas(
                 )
             }
             EffectsStageMode.BOOT -> {
-                BootLiveStage(
-                    isLiveBoot = isLiveBoot,
-                    colorCoded = colorCoded,
-                    accent = accent,
-                    phase = phase,
-                )
+                val showDmesg = liveboot.optBoolean("showDmesg", true)
+                val showLogcat = liveboot.optBoolean("showLogcat", true)
+                val minLevel = liveboot.optInt("minLevel", 1)
+                val fontScale = liveboot.optInt("fontScale", 1)
+                val customBootZip = liveboot.optString("customBootZip", "").ifBlank { null }
+                if (isLiveBoot) {
+                    RealLiveBootStage(
+                        showDmesg = showDmesg,
+                        showLogcat = showLogcat,
+                        colorCoded = colorCoded,
+                        minLevel = minLevel,
+                        fontScale = fontScale,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    RealBootAnimationStage(
+                        customZipUri = customBootZip,
+                        isPlaying = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             EffectsStageMode.CHARGER -> {
                 Column(
@@ -282,15 +311,8 @@ fun SystemEffectsLiveCanvas(
                         color = Color(0xCC111827),
                         contentColor = Color.White,
                     ) {
-                        val lockTag =
-                            when (lockChargeStyle) {
-                                "ring_watt" -> "⚡ Lock: Wattage Turbo"
-                                "hyper_orb" -> "✦ Lock: Fast Charge Glow"
-                                "minimal" -> "Lock: Minimal %"
-                                else -> "Lock: Stock"
-                            }
                         Text(
-                            "Offline: ${chargerStyle.uppercase()}  ·  $lockTag",
+                            "OFFLINE CHARGER · ${chargerStyle.uppercase()}",
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -299,13 +321,69 @@ fun SystemEffectsLiveCanvas(
                 }
             }
             EffectsStageMode.MORPH -> {
-                MorphLiveFullStage(
-                    device = device,
-                    screenOffStyle = screenOffStyle,
-                    screenOnStyle = screenOnStyle,
-                    phase = phase,
-                    accent = accent,
-                )
+                // Real 120 Hz OpenGL ES 2.0 ColorFade shader running on user's live wallpaper!
+                var scrubOverride by remember { mutableStateOf<Float?>(null) }
+                var autoLoop by remember { mutableStateOf(true) }
+                val animatedLevel = when {
+                    scrubOverride != null -> scrubOverride!!
+                    !autoLoop -> 1f
+                    phase < 0.45f -> (1f - (phase / 0.45f)).coerceIn(0f, 1f)
+                    phase < 0.58f -> 0f
+                    else -> ((phase - 0.58f) / 0.42f).coerceIn(0f, 1f)
+                }
+                Box(Modifier.fillMaxSize()) {
+                    ColorFadeGlPreview(
+                        wallpaper = device.wallpaper,
+                        modeId = screenOffStyle,
+                        level = animatedLevel,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Floating interactive GLSL scrubber + mode badge
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xCC0D1117),
+                        contentColor = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 66.dp, start = 16.dp, end = 16.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "GLSL ES 2.0 · ${screenOffStyle.uppercase()} · ${(animatedLevel * 100).toInt()}%",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color(0xFF93C5FD),
+                                )
+                                FilterChip(
+                                    selected = scrubOverride == null && autoLoop,
+                                    onClick = {
+                                        scrubOverride = null
+                                        autoLoop = !autoLoop
+                                    },
+                                    label = { Text(if (scrubOverride == null && autoLoop) "Auto" else "Play", fontSize = 11.sp) },
+                                )
+                            }
+                            Slider(
+                                value = animatedLevel,
+                                onValueChange = {
+                                    autoLoop = false
+                                    scrubOverride = it
+                                },
+                                valueRange = 0f..1f,
+                            )
+                        }
+                    }
+                }
             }
             EffectsStageMode.UDFPS -> {
                 Box(Modifier.fillMaxSize().background(Color(0xFF04060A))) {
@@ -976,118 +1054,137 @@ fun UdfpsLiveAnimatedRender(
                 val maxR = size.minDimension * 0.48f
                 val stroke = (if (mini) 1.5.dp else 2.6.dp).toPx()
                 when (animStyle) {
-                    "pulse_ring" -> {
-                        val r1 = baseR + (maxR - baseR) * phase
-                        drawCircle(animTint.copy(alpha = (1f - phase) * 0.9f), r1, c, style = Stroke(stroke))
-                    }
-                    "ripple_glass" -> {
-                        repeat(2) { i ->
-                            val p = (phase + i * 0.5f) % 1f
-                            val ri = baseR + (maxR - baseR) * p
-                            drawCircle(Color(0xFFAAE1FF).copy(alpha = (1f - p) * 0.8f), ri, c, style = Stroke(stroke))
-                        }
-                    }
-                    "prism_burst" -> {
-                        val innerR = baseR * (0.95f + phase * 0.25f)
-                        val outerR = baseR + (maxR - baseR) * phase
-                        val alpha = (1f - phase).coerceIn(0f, 1f)
-                        for (i in 0 until 8) {
-                            val ang = (i * 45.0 + phase * 28.0) * PI / 180.0
-                            val cA = cos(ang).toFloat()
-                            val sA = sin(ang).toFloat()
-                            drawLine(
-                                color = (if (i % 2 == 0) Color(0xFF7DD3FC) else Color(0xFFF0ABFC)).copy(alpha = alpha),
-                                start = Offset(c.x + innerR * cA, c.y + innerR * sA),
-                                end = Offset(c.x + outerR * cA, c.y + outerR * sA),
-                                strokeWidth = stroke * 0.9f,
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                    }
-                    "cyber_scan" -> {
-                        val arcR = baseR * 1.24f
-                        val tl = Offset(c.x - arcR, c.y - arcR)
-                        val sz = Size(arcR * 2f, arcR * 2f)
-                        drawArc(Color(0xFF50FFBE), phase * 360f, 120f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-                        drawArc(Color(0xFFA855F7), phase * 360f + 180f, 95f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-                    }
-                    "aura_glow" -> {
-                        val rGlow = baseR + (maxR - baseR) * (0.65f + 0.35f * sin(phase * 2f * PI).toFloat())
+                    "aurora_bloom", "pulse_ring", "warp_bloom" -> {
+                        val breathe = 0.5f + 0.5f * sin(phase * 2.0 * PI).toFloat()
+                        val haloR = (baseR + (maxR - baseR) * (0.65f + 0.35f * breathe))
                         drawCircle(
-                            brush = Brush.radialGradient(listOf(Color(0xFF6EC3FF).copy(alpha = 0.45f), Color.Transparent), center = c, radius = rGlow),
-                            radius = rGlow,
+                            brush = Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.45f), animTint.copy(alpha = 0.50f), Color(0xFFC084FC).copy(alpha = 0.25f), Color.Transparent),
+                                center = c,
+                                radius = haloR,
+                            ),
+                            radius = haloR,
                             center = c,
                         )
-                    }
-                    "starlight_vortex" -> {
-                        val orbitR = baseR * 1.26f
-                        val dotBase = (if (mini) 1.5.dp else 3.4.dp).toPx()
-                        for (i in 0 until 6) {
-                            val baseAng = (phase * 360.0 + i * 60.0) * PI / 180.0
-                            for (tail in 0 until 3) {
-                                val a = baseAng - tail * 0.16
-                                val tr = orbitR - tail * dotBase * 0.5f
-                                val col = (if (i % 2 == 0) Color.White else Color(0xFF93C5FD)).copy(alpha = 0.92f - tail * 0.28f)
-                                drawCircle(col, (dotBase - tail * dotBase * 0.24f).coerceAtLeast(1f), Offset(c.x + (tr * cos(a)).toFloat(), c.y + (tr * sin(a)).toFloat()))
-                            }
-                        }
-                    }
-                    "radar_sweep" -> {
-                        val sweepR = (baseR * 1.32f).coerceAtMost(maxR)
-                        val tl = Offset(c.x - sweepR, c.y - sweepR)
-                        val sz = Size(sweepR * 2f, sweepR * 2f)
-                        drawCircle(Color(0xFF34D399).copy(alpha = 0.35f), sweepR, c, style = Stroke(stroke * 0.55f))
-                        drawArc(Color(0xFF34D399), phase * 360f, 68f, false, tl, sz, style = Stroke(stroke * 1.35f, cap = StrokeCap.Round))
-                        val tipAng = (phase * 360.0 + 68.0) * PI / 180.0
-                        drawLine(
-                            Color(0xFF34D399),
-                            Offset(c.x + (baseR * cos(tipAng)).toFloat(), c.y + (baseR * sin(tipAng)).toFloat()),
-                            Offset(c.x + (sweepR * cos(tipAng)).toFloat(), c.y + (sweepR * sin(tipAng)).toFloat()),
-                            strokeWidth = stroke * 0.8f,
+                        drawCircle(
+                            brush = Brush.sweepGradient(listOf(animTint, Color(0xFFC084FC), Color.White, Color(0xFF34D399), animTint), center = c),
+                            radius = baseR * 1.18f,
+                            center = c,
+                            style = Stroke(stroke * 1.15f),
                         )
-                    }
-                    "energy_helix" -> {
-                        val midR = (baseR + maxR) * 0.5f
-                        val amp = (maxR - baseR) * 0.32f
-                        val rA = midR + amp * sin(phase * 2.0 * PI).toFloat()
-                        val rB = midR - amp * sin(phase * 2.0 * PI).toFloat()
-                        drawArc(Color(0xFF38BDF8), phase * 360f, 160f, false, Offset(c.x - rA, c.y - rA), Size(rA * 2f, rA * 2f), style = Stroke(stroke, cap = StrokeCap.Round))
-                        drawArc(Color(0xFFE879F9), -phase * 360f + 90f, 160f, false, Offset(c.x - rB, c.y - rB), Size(rB * 2f, rB * 2f), style = Stroke(stroke, cap = StrokeCap.Round))
-                    }
-                    "quantum_dots" -> {
-                        val ringR = baseR + (maxR - baseR) * phase
-                        val dotR = (if (mini) 1.5.dp else 3.2.dp).toPx() * (1f - phase * 0.45f)
-                        val alpha = (1f - phase).coerceIn(0f, 1f)
-                        for (i in 0 until 12) {
-                            val ang = (i * 30.0 + phase * 45.0) * PI / 180.0
-                            val col = when (i % 3) {
-                                0 -> Color(0xFF38BDF8)
-                                1 -> Color(0xFFA78BFA)
-                                else -> Color.White
-                            }.copy(alpha = alpha)
-                            drawCircle(col, dotR.coerceAtLeast(1f), Offset(c.x + (ringR * cos(ang)).toFloat(), c.y + (ringR * sin(ang)).toFloat()))
+                        val waveR = baseR + (maxR - baseR) * phase
+                        drawCircle(Color.White.copy(alpha = (1f - phase) * 0.85f), waveR, c, style = Stroke(stroke * 0.7f))
+                        for (i in 0 until 8) {
+                            val u = (phase + i / 8f) % 1f
+                            val pr = baseR + (maxR - baseR) * u
+                            val ang = (i * 45.0 + phase * 60.0) * PI / 180.0
+                            drawCircle(
+                                Color.White.copy(alpha = sin(u * PI).toFloat() * 0.9f),
+                                (if (mini) 1.2.dp else 2.4.dp).toPx(),
+                                Offset(c.x + (pr * cos(ang)).toFloat(), c.y + (pr * sin(ang)).toFloat()),
+                            )
                         }
                     }
-                    "iris_aperture" -> {
-                        val bladeR = baseR + (maxR - baseR) * 0.55f * sin(phase * PI).toFloat()
-                        for (i in 0 until 6) {
-                            val a1 = (i * 60.0 + phase * 120.0) * PI / 180.0
-                            val a2 = a1 + 0.85
+                    "starlight_burst", "prism_burst", "iris_aperture" -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.55f), Color(0xFFFDE047).copy(alpha = 0.45f), Color.Transparent),
+                                center = c,
+                                radius = maxR,
+                            ),
+                            radius = maxR,
+                            center = c,
+                        )
+                        for (i in 0 until 12) {
+                            val u = (phase + if (i % 2 == 0) 0f else 0.25f) % 1f
+                            val innerR = baseR * 0.88f
+                            val outerR = baseR + (maxR - baseR) * (1f - (1f - u) * (1f - u))
+                            val ang = (i * 30.0 + phase * 20.0) * PI / 180.0
+                            val ca = cos(ang).toFloat()
+                            val sa = sin(ang).toFloat()
+                            val col = if (i % 2 == 0) Color(0xFFFDE047) else Color(0xFF7DD3FC)
                             drawLine(
-                                Color(0xFFE0F2FE).copy(alpha = 0.88f),
-                                Offset(c.x + (bladeR * cos(a1)).toFloat(), c.y + (bladeR * sin(a1)).toFloat()),
-                                Offset(c.x + ((bladeR * 1.16f).coerceAtMost(maxR) * cos(a2)).toFloat(), c.y + ((bladeR * 1.16f).coerceAtMost(maxR) * sin(a2)).toFloat()),
-                                strokeWidth = stroke * 0.85f,
+                                color = col.copy(alpha = sin(u * PI).toFloat().coerceIn(0f, 1f)),
+                                start = Offset(c.x + innerR * ca, c.y + innerR * sa),
+                                end = Offset(c.x + outerR * ca, c.y + outerR * sa),
+                                strokeWidth = stroke * (if (i % 2 == 0) 1.15f else 0.7f),
                                 cap = StrokeCap.Round,
                             )
                         }
                     }
-                    "warp_bloom" -> {
-                        val cols = listOf(Color(0xFF38BDF8), Color(0xFFC084FC), Color.White)
-                        for (k in 0 until 3) {
+                    "neon_vortex", "starlight_vortex", "energy_helix" -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(animTint.copy(alpha = 0.45f), Color(0xFFE879F9).copy(alpha = 0.25f), Color.Transparent),
+                                center = c,
+                                radius = maxR,
+                            ),
+                            radius = maxR,
+                            center = c,
+                        )
+                        val spin = phase * 2.0 * PI
+                        for (arm in 0 until 3) {
+                            val pth = Path()
+                            val col = if (arm % 2 == 0) animTint else Color(0xFFE879F9)
+                            for (s in 0..16) {
+                                val u = s / 16f
+                                val sr = baseR * 0.9f + (maxR - baseR * 0.9f) * u
+                                val ang = spin + arm * (2.0 * PI / 3.0) + u * 2.2
+                                val px = c.x + (sr * cos(ang)).toFloat()
+                                val py = c.y + (sr * sin(ang)).toFloat()
+                                if (s == 0) pth.moveTo(px, py) else pth.lineTo(px, py)
+                            }
+                            drawPath(pth, col.copy(alpha = 0.85f), style = Stroke(stroke, cap = StrokeCap.Round))
+                        }
+                    }
+                    "liquid_ripple", "ripple_glass" -> {
+                        repeat(3) { k ->
                             val pk = (phase + k * 0.33f) % 1f
-                            val rk = baseR + (maxR - baseR) * pk * pk
-                            drawCircle(cols[k].copy(alpha = (1f - pk) * 0.9f), rk, c, style = Stroke(stroke * (1.25f - pk * 0.65f)))
+                            val rk = baseR + (maxR - baseR) * (1f - (1f - pk) * (1f - pk))
+                            val a = sin(pk * PI).toFloat() * 0.85f
+                            drawCircle(Color(0xFFBAE6FD).copy(alpha = a * 0.55f), rk, c, style = Stroke(stroke * 1.4f))
+                            drawCircle(Color.White.copy(alpha = a), rk, c, style = Stroke(stroke * 0.7f))
+                        }
+                    }
+                    "cyber_hex", "cyber_scan", "radar_sweep" -> {
+                        drawCircle(
+                            brush = Brush.sweepGradient(
+                                listOf(Color.Transparent, Color.Transparent, Color(0xFF34D399).copy(alpha = 0.55f), Color.Transparent),
+                                center = c,
+                            ),
+                            radius = maxR,
+                            center = c,
+                        )
+                        repeat(2) { k ->
+                            val pk = (phase + k * 0.5f) % 1f
+                            val hr = baseR + (maxR - baseR) * pk
+                            val hex = Path()
+                            for (i in 0 until 6) {
+                                val ang = (i * 60.0 - 30.0 + pk * 25.0) * PI / 180.0
+                                val px = c.x + (hr * cos(ang)).toFloat()
+                                val py = c.y + (hr * sin(ang)).toFloat()
+                                if (i == 0) hex.moveTo(px, py) else hex.lineTo(px, py)
+                            }
+                            hex.close()
+                            drawPath(hex, Color(0xFF34D399).copy(alpha = (1f - pk) * 0.9f), style = Stroke(stroke * 0.85f))
+                        }
+                    }
+                    else -> { // cosmos_nebula / aura_glow / quantum_dots
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(Color.White.copy(alpha = 0.45f), Color(0xFFF472B6).copy(alpha = 0.48f), Color(0xFF6366F1).copy(alpha = 0.32f), Color.Transparent),
+                                center = c,
+                                radius = maxR,
+                            ),
+                            radius = maxR,
+                            center = c,
+                        )
+                        val rr = baseR + (maxR - baseR) * 0.55f
+                        drawArc(Color.White.copy(alpha = 0.85f), phase * 360f, 120f, false, Offset(c.x - rr, c.y - rr), Size(rr * 2f, rr * 2f), style = Stroke(stroke * 0.85f, cap = StrokeCap.Round))
+                        for (i in 0 until 10) {
+                            val ang = (i * 36.0 + phase * 40.0) * PI / 180.0
+                            val sr = baseR + (maxR - baseR) * ((i * 29 % 100) / 100f)
+                            drawCircle(Color.White.copy(alpha = 0.8f), (if (mini) 1.0.dp else 2.0.dp).toPx(), Offset(c.x + (sr * cos(ang)).toFloat(), c.y + (sr * sin(ang)).toFloat()))
                         }
                     }
                 }
@@ -1232,10 +1329,79 @@ fun UdfpsLiveAnimatedRender(
     }
 }
 
+/** Reusable per-component color swatch picker (`0` = Auto theme accent, else custom ARGB). */
+@Composable
+fun ComponentColorPaletteRow(
+    title: String,
+    selectedArgb: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val accent = MaterialTheme.colorScheme.primary
+    val swatches = remember {
+        listOf(
+            0 to "Auto",
+            0xFFFFFFFF.toInt() to "White",
+            0xFF7DD3FC.toInt() to "Cyan",
+            0xFF60A5FA.toInt() to "Blue",
+            0xFFA78BFA.toInt() to "Violet",
+            0xFFF472B6.toInt() to "Rose",
+            0xFFFB7185.toInt() to "Coral",
+            0xFFFDE047.toInt() to "Gold",
+            0xFF34D399.toInt() to "Mint",
+            0xFFFDBA74.toInt() to "Peach",
+            0xFF18181B.toInt() to "Ink",
+        )
+    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(swatches, key = { it.first }) { (argb, label) ->
+                val sel = selectedArgb == argb
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier.size(30.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (argb == 0) accent else Color(argb)
+                                )
+                                .border(
+                                    width = if (sel) 2.5.dp else 1.dp,
+                                    color = if (sel) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.28f),
+                                    shape = CircleShape,
+                                )
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onSelect(argb)
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (argb == 0) {
+                            Text("A", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                    Text(
+                        text = label,
+                        fontSize = 9.sp,
+                        color = if (sel) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Shared Live Animated UDFPS Customizer — embedded directly in BOTH Lock Screen Studio & AOD/Effects Studio! */
 @Composable
 fun UdfpsCustomizerSection(
     prefs: PrefSnapshot,
+    transform: ClockTransformModel? = null,
+    onCommitTransform: ((ClockTransformModel) -> Unit)? = null,
     onFocusUdfps: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -1356,27 +1522,34 @@ fun UdfpsCustomizerSection(
             Spacer(Modifier.width(6.dp))
             Text("Upload Custom UDFPS Image (PNG / WebP)")
         }
-        Text("Biometric Unlock Animation (12 Styles)", style = MaterialTheme.typography.labelMedium)
+        Text("Flagship GPU Biometric Unlock Animation", style = MaterialTheme.typography.labelMedium)
+        val rawAnim = udfps.optString("animation", "none").lowercase()
+        val activeAnim = when (rawAnim) {
+            "pulse_ring", "warp_bloom" -> "aurora_bloom"
+            "prism_burst", "iris_aperture" -> "starlight_burst"
+            "starlight_vortex", "energy_helix" -> "neon_vortex"
+            "ripple_glass" -> "liquid_ripple"
+            "cyber_scan", "radar_sweep" -> "cyber_hex"
+            "aura_glow", "quantum_dots" -> "cosmos_nebula"
+            else -> rawAnim
+        }
+        val activeColorArgb = transform?.udfpsColor?.takeIf { it != 0 } ?: udfps.optInt("color", 0)
+        val previewTint = if (activeColorArgb != 0) Color(activeColorArgb) else accent
         val animOpts =
             listOf(
-                "none" to "Off",
-                "pulse_ring" to "Pulse",
-                "ripple_glass" to "Ripple",
-                "prism_burst" to "Prism",
-                "cyber_scan" to "Orbit",
-                "aura_glow" to "Aura",
-                "starlight_vortex" to "Vortex",
-                "radar_sweep" to "Radar",
-                "energy_helix" to "Helix",
-                "quantum_dots" to "Quantum",
-                "iris_aperture" to "Iris",
-                "warp_bloom" to "Warp",
+                "none" to "Stock",
+                "aurora_bloom" to "Aurora",
+                "starlight_burst" to "Starlight",
+                "neon_vortex" to "Vortex",
+                "liquid_ripple" to "Mercury",
+                "cyber_hex" to "Matrix",
+                "cosmos_nebula" to "Nebula",
             )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(animOpts, key = { it.first }) { (id, label) ->
                 VisualMiniGlyphTile(
                     label = label,
-                    selected = udfps.optString("animation", "none") == id,
+                    selected = activeAnim == id,
                     onClick = {
                         tick()
                         onFocusUdfps()
@@ -1387,67 +1560,803 @@ fun UdfpsCustomizerSection(
                         activeIcon,
                         id,
                         phase,
-                        accent,
+                        previewTint,
                         mini = true,
                         customBitmap = customBmp,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(44.dp),
                     )
                 }
             }
         }
+        ComponentColorPaletteRow(
+            title = "Biometric Icon & Glow Color",
+            selectedArgb = activeColorArgb,
+            onSelect = { argb ->
+                onFocusUdfps()
+                YasThemeJson.mutateSection(resolver, "udfps") { it.put("color", argb) }
+                if (transform != null && onCommitTransform != null) {
+                    onCommitTransform(transform.copy(udfpsColor = argb))
+                }
+            },
+        )
     }
 }
 
-/** Dedicated Always-On Display controls (strictly AOD — zero boot/charger/udfps/sound clutter). */
+/** Dedicated Always-On Display controls: wallpaper modes (incl. custom photo), independent AOD clock & date morphing, accent & edge lighting. */
 @Composable
 fun AodControlsPanel(
     prefs: PrefSnapshot,
+    transform: ClockTransformModel = ClockTransformModel.DEFAULT,
+    onDraftTransform: ((ClockTransformModel) -> Unit)? = null,
+    onCommitTransform: ((ClockTransformModel) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val rawTheme = prefs[Prefs.theme]
     val aod = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "aod") }
     val transitions = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "transitions") }
     var sigDraft by remember(aod.optString("signature", "")) { mutableStateOf(aod.optString("signature", "")) }
+    var customWallStatus by remember { mutableStateOf<String?>(null) }
     val accent = MaterialTheme.colorScheme.primary
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StudioCard("Display Style & Clock Morph") {
-            val aodMode = aod.optString("mode", "partial")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("fullscreen" to "Full-Screen AOD", "partial" to "Partial OLED").forEach { (id, label) ->
-                    FilterChip(
-                        selected = aodMode == id,
-                        onClick = {
-                            tick()
-                            YasThemeJson.mutateSection(resolver, "aod") { it.put("mode", id) }
-                        },
-                        label = { Text(label, fontSize = 12.sp) },
-                        modifier = Modifier.weight(1f),
-                    )
+    val aodWallPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val contentUri = withContext(Dispatchers.IO) {
+                    org.yasvara.laras.data.theme.YasStudioMediaProvider.saveAodWallpaper(context, uri)
+                }
+                if (contentUri != null) {
+                    YasThemeJson.mutateSection(resolver, "aod") {
+                        it.put("mode", "custom")
+                        it.put("wallpaperMode", "custom")
+                        it.put("wallpaperPath", contentUri)
+                    }
+                    customWallStatus = "Custom AOD wallpaper applied"
                 }
             }
-            Text("Lock → AOD Clock Morph", style = MaterialTheme.typography.labelMedium)
+        }
+
+    val aodWallpaperPath = aod.optString("wallpaperPath", "")
+    var customWallThumb by remember(aodWallpaperPath) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(aodWallpaperPath) {
+        if (aodWallpaperPath.isBlank()) {
+            customWallThumb = null
+        } else {
+            customWallThumb = withContext(Dispatchers.IO) {
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    val bmp =
+                        if (aodWallpaperPath.startsWith("content://")) {
+                            context.contentResolver.openInputStream(Uri.parse(aodWallpaperPath))?.use {
+                                BitmapFactory.decodeStream(it, null, opts)
+                            }
+                        } else {
+                            File(aodWallpaperPath).takeIf { it.exists() }?.inputStream()?.use {
+                                BitmapFactory.decodeStream(it, null, opts)
+                            }
+                        }
+                    bmp?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+
+    val curAodColor = aod.optInt("accentColor", 0)
+    val aodAccentUi = if (curAodColor != 0) Color(curAodColor) else Color.White
+    val curMorph = aod.optString("clockMorph", "outline")
+    val morphTransition = rememberInfiniteTransition(label = "aodMorphPreview")
+    val morphPhase by morphTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "aodMorphPhase",
+    )
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StudioCard("AOD Wallpaper & Surface Mode") {
+            val aodMode = aod.optString("wallpaperMode", "").ifBlank { aod.optString("mode", "partial") }
+            val modeOpts = listOf(
+                "partial" to "Partial OLED",
+                "fullscreen" to "Dim Lock Wall",
+                "depth_oled" to "Depth Cutout",
+                "custom" to "Custom Photo",
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(modeOpts, key = { it.first }) { (id, label) ->
+                    val sel = aodMode == id
+                    Surface(
+                        onClick = {
+                            tick()
+                            if (id == "custom" && aodWallpaperPath.isBlank()) {
+                                aodWallPicker.launch(arrayOf("image/*"))
+                            } else {
+                                YasThemeJson.mutateSection(resolver, "aod") {
+                                    it.put("mode", if (id == "fullscreen") "fullscreen" else "partial")
+                                    it.put("wallpaperMode", id)
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (sel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color(0xFF0A0A0D),
+                        modifier =
+                            Modifier.width(84.dp)
+                                .border(
+                                    width = if (sel) 1.8.dp else 1.dp,
+                                    color = if (sel) accent else Color.White.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(16.dp),
+                                ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .height(68.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Color.Black),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when (id) {
+                                    "fullscreen" -> {
+                                        Box(
+                                            Modifier.fillMaxSize().background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        accent.copy(alpha = 0.28f),
+                                                        Color(0xFF1A1C26),
+                                                        Color(0xFF0B0C10),
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    }
+                                    "custom" -> {
+                                        val thumb = customWallThumb
+                                        if (thumb != null) {
+                                            Image(
+                                                bitmap = thumb,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                alpha = 0.72f,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier.fillMaxSize().background(
+                                                    Brush.linearGradient(
+                                                        listOf(Color(0xFF1E293B), Color(0xFF0F172A))
+                                                    )
+                                                )
+                                            )
+                                        }
+                                    }
+                                    "depth_oled" -> {
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            // Mini OLED depth cutout silhouette layered with outline clock
+                                            val cx = size.width * 0.56f
+                                            val headR = size.width * 0.18f
+                                            drawCircle(
+                                                color = accent.copy(alpha = 0.55f),
+                                                radius = headR,
+                                                center = Offset(cx, size.height * 0.52f),
+                                            )
+                                            drawOval(
+                                                color = accent.copy(alpha = 0.42f),
+                                                topLeft = Offset(cx - size.width * 0.28f, size.height * 0.64f),
+                                                size = Size(size.width * 0.56f, size.height * 0.44f),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "10:00",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Light,
+                                    color = aodAccentUi.copy(alpha = 0.92f),
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                color = if (sel) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            FilledTonalButton(
+                onClick = { aodWallPicker.launch(arrayOf("image/*")) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Image, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Pick Custom AOD Wallpaper")
+            }
+            customWallStatus?.let { msg ->
+                Text(msg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+
+        // Dedicated AOD <-> Lock Screen Sync Lock & Independent Clock + Date Positioning
+        if (onCommitTransform != null) {
+            val draftFn = onDraftTransform ?: onCommitTransform
+            val anyCustomAod = transform.aodCustomClock || transform.aodCustomDate
+            StudioCard("AOD Layout & Lock Screen Sync") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color =
+                        if (!anyCustomAod) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.40f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            if (!anyCustomAod) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            null,
+                            Modifier.size(18.dp),
+                            tint = accent,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (!anyCustomAod) "Synced with Lock Screen" else "Independent AOD Layout Active",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                if (!anyCustomAod) "Lock Screen changes keep AOD aligned automatically."
+                                else "AOD Clock/Date moves smoothly from Lock Screen into custom AOD.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (anyCustomAod) {
+                            TextButton(
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                    onCommitTransform(
+                                        transform
+                                            .resetTarget(LockEditableTarget.CLOCK, isAod = true)
+                                            .resetTarget(LockEditableTarget.DATE, isAod = true)
+                                    )
+                                }
+                            ) {
+                                Text("Sync All", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                StudioSwitchRow(
+                    title = "Independent AOD Clock Position & Size",
+                    subtitle =
+                        if (transform.aodCustomClock) "Unlocked — drag clock on AOD canvas or fine-tune below"
+                        else "Locked to Lock Screen clock position & size",
+                    checked = transform.aodCustomClock,
+                    onCheckedChange = { enable ->
+                        tick()
+                        if (enable) {
+                            onCommitTransform(transform.updateClockForMode(isAod = true))
+                        } else {
+                            onCommitTransform(transform.resetTarget(LockEditableTarget.CLOCK, isAod = true))
+                        }
+                    },
+                )
+                if (transform.aodCustomClock) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Clock Height", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${"%.2f".format(transform.aodScaleY)}×", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodScaleY,
+                        onValueChange = { draftFn(transform.updateClockForMode(isAod = true, sy = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = 0.35f..4.60f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Clock Width", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${"%.2f".format(transform.aodScaleX)}×", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodScaleX,
+                        onValueChange = { draftFn(transform.updateClockForMode(isAod = true, sx = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = 0.35f..3.00f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Clock Offset Y", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${transform.aodOffsetYDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodOffsetYDp,
+                        onValueChange = { draftFn(transform.updateClockForMode(isAod = true, oy = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = -420f..600f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Clock Offset X", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${transform.aodOffsetXDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodOffsetXDp,
+                        onValueChange = { draftFn(transform.updateClockForMode(isAod = true, ox = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = -240f..240f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Clock Rotation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${transform.aodRotationDeg.roundToInt()}°", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodRotationDeg,
+                        onValueChange = { draftFn(transform.updateClockForMode(isAod = true, rot = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = -180f..180f,
+                    )
+                    TextButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            onCommitTransform(transform.resetTarget(LockEditableTarget.CLOCK, isAod = true))
+                        },
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Icon(Icons.Rounded.Lock, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Sync AOD Clock to Lock Screen")
+                    }
+                }
+
+                StudioSwitchRow(
+                    title = "Independent AOD Date Position & Size",
+                    subtitle =
+                        if (transform.aodCustomDate) "Unlocked — drag date on AOD canvas or fine-tune below"
+                        else "Locked to Lock Screen date position & size",
+                    checked = transform.aodCustomDate,
+                    onCheckedChange = { enable ->
+                        tick()
+                        if (enable) {
+                            onCommitTransform(transform.updateDateForMode(isAod = true))
+                        } else {
+                            onCommitTransform(transform.resetTarget(LockEditableTarget.DATE, isAod = true))
+                        }
+                    },
+                )
+                if (transform.aodCustomDate) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Date Offset X", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${transform.aodDateOffsetXDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodDateOffsetXDp,
+                        onValueChange = { draftFn(transform.updateDateForMode(isAod = true, dx = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = -220f..220f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Date Offset Y", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${transform.aodDateOffsetYDp.roundToInt()} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodDateOffsetYDp,
+                        onValueChange = { draftFn(transform.updateDateForMode(isAod = true, dy = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = -280f..520f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Date Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${(transform.aodDateScale * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodDateScale,
+                        onValueChange = { draftFn(transform.updateDateForMode(isAod = true, sc = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = 0.55f..2.00f,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AOD Date Rotation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${transform.aodDateRotationDeg.roundToInt()}°", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = transform.aodDateRotationDeg,
+                        onValueChange = { draftFn(transform.updateDateForMode(isAod = true, rot = it)) },
+                        onValueChangeFinished = { onCommitTransform(transform) },
+                        valueRange = -35f..35f,
+                    )
+                    TextButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            onCommitTransform(transform.resetTarget(LockEditableTarget.DATE, isAod = true))
+                        },
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Icon(Icons.Rounded.Lock, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Sync AOD Date to Lock Screen")
+                    }
+                }
+            }
+        }
+
+        StudioCard("AOD Clock, Date & Morph Style") {
+            Text(
+                "Real-time OLED visual previews — SystemUI smoothly morphs Lock Screen into your chosen AOD clock, date, and curve.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Text("AOD Clock Face", style = MaterialTheme.typography.labelMedium)
+            val curAodClock = aod.optString("clockFace", "same")
+            val previewTime = remember {
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 10)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                }
+                org.yasvara.clocks.ClockTime(
+                    date = cal.time,
+                    timeZone = android.icu.util.TimeZone.getDefault(),
+                    is24Hour = true,
+                    locale = Locale.getDefault(),
+                )
+            }
+            val aodLook = when (curMorph) {
+                "outline" -> org.yasvara.clocks.AodLook.OUTLINE
+                "thin" -> org.yasvara.clocks.AodLook.THIN
+                else -> org.yasvara.clocks.AodLook.SAME
+            }
+            val aodClockColors = remember(curAodColor) {
+                val argb = if (curAodColor != 0) curAodColor else android.graphics.Color.WHITE
+                org.yasvara.clocks.ClockColors(
+                    main = argb,
+                    accent = argb,
+                    muted = 0xFFB0B0B0.toInt(),
+                    container = android.graphics.Color.TRANSPARENT,
+                    onContainer = argb,
+                    mainEnd = argb,
+                )
+            }
+            val aodClocks = remember(context) {
+                buildList {
+                    add(null to ("same" to "Same as Lock"))
+                    org.yasvara.clocks.YasvaraClockProvider.DESIGNS.forEach { design ->
+                        val name = runCatching { context.getString(design.name) }.getOrDefault(design.id)
+                        add(design to (design.id to name))
+                    }
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(aodClocks, key = { it.second.first }) { (design, meta) ->
+                    val (id, label) = meta
+                    val sel = curAodClock.equals(id, ignoreCase = true)
+                    Surface(
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "aod") { it.put("clockFace", id) }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF070709),
+                        modifier =
+                            Modifier.width(92.dp)
+                                .border(
+                                    width = if (sel) 1.8.dp else 1.dp,
+                                    color = if (sel) accent else Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(16.dp),
+                                ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .height(62.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.Black),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (design == null) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            Icons.Rounded.Lock,
+                                            null,
+                                            Modifier.size(18.dp),
+                                            tint = aodAccentUi.copy(alpha = 0.9f),
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text("Mirror", fontSize = 10.sp, color = Color.White.copy(alpha = 0.7f))
+                                    }
+                                } else {
+                                    Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+                                        val frame = org.yasvara.clocks.ClockFrame(
+                                            time = previewTime,
+                                            previous = null,
+                                            change = 1f,
+                                            style = org.yasvara.clocks.ClockStyle(aod = aodLook),
+                                            colors = aodClockColors,
+                                            doze = 1f,
+                                            isLarge = true,
+                                            density = density,
+                                        )
+                                        val aspect = design.aspect.coerceIn(0.35f, 2.2f)
+                                        val boxW = min(size.width, size.height / aspect)
+                                        val boxH = boxW * aspect
+                                        val left = (size.width - boxW) * 0.5f
+                                        val top = (size.height - boxH) * 0.5f
+                                        drawIntoCanvas { canvas ->
+                                            val nc = canvas.nativeCanvas
+                                            nc.save()
+                                            nc.translate(left, top)
+                                            runCatching { design.drawLarge(nc, frame, boxW, boxH) }
+                                            nc.restore()
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                color = if (sel) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text("AOD Date Style", style = MaterialTheme.typography.labelMedium)
+            val curAodDate = transform.aodDateStyle.ifBlank { aod.optString("dateStyle", "same") }
+            val aodDates = listOf(
+                Triple("same", "Same as Lock", "Mirror"),
+                Triple("stock", "Stock", "Wed, Dec 2"),
+                Triple("full", "Editorial", "Wednesday, Dec 2"),
+                Triple("pill", "Glass Pill", "WED · DEC 2"),
+                Triple("stacked", "Cal Card", "02\nDEC"),
+                Triple("slash", "Numeric", "12 / 02"),
+                Triple("mono", "Tech Mono", "WED 12/02"),
+                Triple("hidden", "Hidden", ""),
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(aodDates, key = { it.first }) { (id, label, sample) ->
+                    val sel = curAodDate == id
+                    Surface(
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "aod") { it.put("dateStyle", id) }
+                            onCommitTransform?.invoke(transform.copy(aodDateStyle = id))
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF070709),
+                        modifier =
+                            Modifier.border(
+                                width = if (sel) 1.8.dp else 1.dp,
+                                color = if (sel) accent else Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(16.dp),
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier.height(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.Black)
+                                        .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when (id) {
+                                    "same" -> Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Lock, null, Modifier.size(12.dp), tint = aodAccentUi)
+                                        Text("Mirror Lock", fontSize = 11.sp, color = aodAccentUi)
+                                    }
+                                    "pill" -> Box(
+                                        modifier =
+                                            Modifier.clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.08f))
+                                                .border(1.dp, aodAccentUi.copy(alpha = 0.5f), CircleShape)
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    ) {
+                                        Text(
+                                            text = sample,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = aodAccentUi,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    "stacked" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("02", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = aodAccentUi, lineHeight = 12.sp)
+                                        Text("DEC", fontSize = 8.sp, fontWeight = FontWeight.Medium, color = aodAccentUi.copy(alpha = 0.72f), lineHeight = 9.sp)
+                                    }
+                                    "hidden" -> Icon(
+                                        Icons.Rounded.VisibilityOff,
+                                        null,
+                                        Modifier.size(16.dp),
+                                        tint = Color.White.copy(alpha = 0.55f),
+                                    )
+                                    else -> Text(
+                                        text = sample,
+                                        fontSize = 11.sp,
+                                        fontFamily = if (id == "mono") FontFamily.Monospace else FontFamily.SansSerif,
+                                        fontWeight = if (id == "full") FontWeight.Light else FontWeight.Medium,
+                                        color = aodAccentUi,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = if (sel) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text("Lock → AOD Morph & Curve", style = MaterialTheme.typography.labelMedium)
             val morphOpts =
                 listOf("outline" to "Outline", "thin" to "Thin", "scale_glide" to "Glide", "fade" to "Fade")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 morphOpts.forEach { (id, label) ->
-                    FilterChip(
-                        selected = aod.optString("clockMorph", "outline") == id,
+                    val sel = curMorph == id
+                    Surface(
                         onClick = {
                             tick()
                             YasThemeJson.mutateSection(resolver, "aod") { it.put("clockMorph", id) }
                         },
-                        label = { Text(label, fontSize = 11.sp) },
-                        modifier = Modifier.weight(1f),
-                    )
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF070709),
+                        modifier =
+                            Modifier.weight(1f)
+                                .border(
+                                    width = if (sel) 1.8.dp else 1.dp,
+                                    color = if (sel) accent else Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(14.dp),
+                                ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            // Live animated OLED morph preview + bezier easing curve graph!
+                            Canvas(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .height(60.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(Color.Black),
+                            ) {
+                                val t = morphPhase
+                                val smooth = t * t * (3f - 2f * t)
+                                val w = size.width
+                                val h = size.height
+                                val accentArgb = aodAccentUi.toArgb()
+
+                                // Top zone (0..62%): real animated "10:00" morph rendering
+                                drawIntoCanvas { c ->
+                                    val nc = c.nativeCanvas
+                                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                        textAlign = android.graphics.Paint.Align.CENTER
+                                        textSize = h * 0.30f
+                                        color = accentArgb
+                                    }
+                                    val cy = h * 0.42f
+                                    when (id) {
+                                        "outline" -> {
+                                            paint.style = android.graphics.Paint.Style.FILL
+                                            paint.alpha = ((1f - smooth) * 245f).toInt().coerceIn(0, 255)
+                                            nc.drawText("10:00", w * 0.5f, cy, paint)
+                                            paint.style = android.graphics.Paint.Style.STROKE
+                                            paint.strokeWidth = 1.4f * density
+                                            paint.alpha = (smooth * 245f).toInt().coerceIn(0, 255)
+                                            nc.drawText("10:00", w * 0.5f, cy, paint)
+                                        }
+                                        "thin" -> {
+                                            paint.style = android.graphics.Paint.Style.FILL_AND_STROKE
+                                            paint.strokeWidth = (1.5f * (1f - smooth)) * density
+                                            paint.alpha = (255 - (smooth * 55f).toInt()).coerceIn(140, 255)
+                                            nc.drawText("10:00", w * 0.5f, cy, paint)
+                                        }
+                                        "scale_glide" -> {
+                                            nc.save()
+                                            val sc = 1f - 0.22f * smooth
+                                            val dy = h * 0.14f * smooth
+                                            nc.translate(w * 0.5f, cy + dy)
+                                            nc.scale(sc, sc)
+                                            paint.style = android.graphics.Paint.Style.FILL
+                                            paint.alpha = 230
+                                            nc.drawText("10:00", 0f, 0f, paint)
+                                            nc.restore()
+                                        }
+                                        else -> { // fade
+                                            paint.style = android.graphics.Paint.Style.FILL
+                                            paint.alpha = (245 - smooth * 145f).toInt().coerceIn(60, 255)
+                                            nc.drawText("10:00", w * 0.5f, cy, paint)
+                                        }
+                                    }
+                                }
+
+                                // Bottom zone (66..92%): live easing curve graph + animated progress dot
+                                val gx0 = w * 0.12f
+                                val gx1 = w * 0.88f
+                                val gyBot = h * 0.90f
+                                val gyTop = h * 0.64f
+                                val gw = gx1 - gx0
+                                val gh = gyBot - gyTop
+
+                                fun evalCurve(u: Float): Float = when (id) {
+                                    "outline" -> u * u * (3f - 2f * u) // smoothstep
+                                    "thin" -> 1f - (1f - u) * (1f - u) * (1f - u) // ease-out cubic
+                                    "scale_glide" -> {
+                                        // spring-like overshoot glide
+                                        val s = u * u * (3f - 2f * u)
+                                        (s + 0.14f * sin(u * PI.toFloat())).coerceIn(0f, 1.05f)
+                                    }
+                                    else -> u // linear fade
+                                }
+
+                                val curvePath = Path()
+                                val steps = 20
+                                for (i in 0..steps) {
+                                    val u = i / steps.toFloat()
+                                    val px = gx0 + gw * u
+                                    val py = gyBot - gh * evalCurve(u)
+                                    if (i == 0) curvePath.moveTo(px, py) else curvePath.lineTo(px, py)
+                                }
+                                drawPath(
+                                    path = curvePath,
+                                    color = (if (sel) accent else Color.White).copy(alpha = 0.55f),
+                                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+                                )
+                                val dotX = gx0 + gw * t
+                                val dotY = gyBot - gh * evalCurve(t)
+                                drawCircle(
+                                    color = if (sel) accent else Color.White,
+                                    radius = 2.8.dp.toPx(),
+                                    center = Offset(dotX, dotY),
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = if (sel) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
+
             Text("AOD Accent Color", style = MaterialTheme.typography.labelMedium)
-            val curAodColor = aod.optInt("accentColor", 0)
             val swatches =
                 listOf(
                     0,
@@ -1659,7 +2568,7 @@ fun ScreenTransitionsControlsPanel(
     }
 }
 
-/** Dedicated Charging Effects panel (Offline Charger + Lock Screen Live Charging style). */
+/** Dedicated Offline Charging controls (strictly powered-off charger themes; Lock Screen charging lives in Lock Screen Studio). */
 @Composable
 fun ChargingEffectsControlsPanel(
     prefs: PrefSnapshot,
@@ -1676,7 +2585,12 @@ fun ChargingEffectsControlsPanel(
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StudioCard("Powered-Off Charger Animation") {
+        StudioCard("Offline Charging Theme (Powered-Off)") {
+            Text(
+                "Displayed by the standalone charger daemon when charging while powered off. Lock Screen charging indicator is customized directly inside Lock Screen Studio.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             val chargerOpts =
                 listOf("aosp" to "Stock", "ring_watt" to "Watt Ring", "hyper_orb" to "Orb Pulse", "minimal" to "Minimal")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1701,10 +2615,28 @@ fun ChargingEffectsControlsPanel(
                 }
             }
         }
+    }
+}
 
-        StudioCard("Lock Screen Charging Indication") {
+/** Lock Screen Charging Indication customizer (embedded directly inside Lock Screen Studio). */
+@Composable
+fun LockScreenChargingCustomizerSection(
+    prefs: PrefSnapshot,
+    transform: ClockTransformModel,
+    onDraftTransform: (ClockTransformModel) -> Unit,
+    onCommitTransform: (ClockTransformModel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val resolver = LocalContext.current.contentResolver
+    val view = LocalView.current
+    val rawTheme = prefs[Prefs.theme]
+    val charger = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "charger") }
+    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StudioCard("Lock Screen Charging Style") {
             Text(
-                "Displayed right above the fingerprint sensor on Lock Screen & Studio preview.",
+                "Drag, resize, rotate, or change layer order directly on the Lock Screen canvas.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1722,6 +2654,44 @@ fun ChargingEffectsControlsPanel(
                     YasThemeJson.mutateSection(resolver, "charger") { it.put("lockStyle", style) }
                 },
             )
+            ComponentColorPaletteRow(
+                title = "Charging Text Color",
+                selectedArgb = transform.chargeColor,
+                onSelect = { argb -> onCommitTransform(transform.copy(chargeColor = argb)) },
+            )
+        }
+        StudioCard("Charging Size & Rotation") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Scale", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${(transform.chargeScale * 100).toInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = transform.chargeScale,
+                onValueChange = { onDraftTransform(transform.copy(chargeScale = it)) },
+                onValueChangeFinished = { onCommitTransform(transform) },
+                valueRange = 0.65f..1.60f,
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Rotation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${transform.chargeRotationDeg.toInt()}°", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = transform.chargeRotationDeg,
+                onValueChange = { onDraftTransform(transform.copy(chargeRotationDeg = it)) },
+                onValueChangeFinished = { onCommitTransform(transform) },
+                valueRange = -20f..20f,
+            )
+            TextButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    onCommitTransform(transform.resetTarget(LockEditableTarget.CHARGING))
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(Icons.Rounded.RestartAlt, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Reset Charging")
+            }
         }
     }
 }
@@ -1949,6 +2919,180 @@ fun SystemSoundsControlsPanel(
                 Icon(Icons.Rounded.AudioFile, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Import Sound (.ogg / .wav)")
+            }
+        }
+    }
+}
+
+/**
+ * Multi-Photo Sticker Manager for BOTH Lock Screen & AOD:
+ * Upload 1, 2, 3+ photos / transparent PNG stickers that become independent selectable, draggable,
+ * resizable, rotatable, and Photoshop-layerable canvas components!
+ */
+@Composable
+fun LockStickersInspectorSection(
+    transform: ClockTransformModel,
+    selectedStickerId: String?,
+    onSelectSticker: (String?) -> Unit,
+    onAddPhotoSticker: () -> Unit,
+    onDraftTransform: (ClockTransformModel) -> Unit,
+    onCommitTransform: (ClockTransformModel) -> Unit,
+    onDeleteSticker: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    val activeSticker =
+        transform.stickers.firstOrNull { it.id == selectedStickerId }
+            ?: transform.stickers.firstOrNull()
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StudioCard("Photo Stickers (${transform.stickers.size})") {
+            Text(
+                "Upload 1 or more photos / PNG stickers — tap, drag, resize, rotate, and reorder in Layers on both Lock Screen & AOD.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = {
+                    tick()
+                    onAddPhotoSticker()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add Photo / Sticker")
+            }
+
+            if (transform.stickers.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(transform.stickers.withIndex().toList(), key = { it.value.id }) { (idx, stk) ->
+                        val selected = activeSticker?.id == stk.id
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                tick()
+                                onSelectSticker(stk.id)
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Image, null, Modifier.size(15.dp)) },
+                            label = { Text("Photo ${idx + 1}", fontSize = 12.sp) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (activeSticker != null) {
+            StudioCard("Selected Photo Options") {
+                Text("Frame Shape", style = MaterialTheme.typography.labelMedium)
+                val shapes = listOf(
+                    0f to "Original (PNG)",
+                    22f to "Rounded",
+                    999f to "Circle",
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(shapes, key = { it.first }) { (corner, label) ->
+                        val sel = when (corner) {
+                            0f -> activeSticker.cornerDp < 1f
+                            999f -> activeSticker.cornerDp >= 500f
+                            else -> activeSticker.cornerDp in 1f..499f
+                        }
+                        FilterChip(
+                            selected = sel,
+                            onClick = {
+                                tick()
+                                onCommitTransform(
+                                    transform.updateSticker(activeSticker.id) { it.copy(cornerDp = corner) }
+                                )
+                            },
+                            label = { Text(label, fontSize = 12.sp) },
+                        )
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Opacity", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${(activeSticker.opacity * 100).roundToInt()}%",
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                Slider(
+                    value = activeSticker.opacity,
+                    onValueChange = { op ->
+                        onDraftTransform(transform.updateSticker(activeSticker.id) { it.copy(opacity = op) })
+                    },
+                    onValueChangeFinished = { onCommitTransform(transform) },
+                    valueRange = 0.15f..1f,
+                )
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Base Size", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${activeSticker.sizeDp.roundToInt()} dp",
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                Slider(
+                    value = activeSticker.sizeDp,
+                    onValueChange = { sz ->
+                        onDraftTransform(transform.updateSticker(activeSticker.id) { it.copy(sizeDp = sz) })
+                    },
+                    onValueChangeFinished = { onCommitTransform(transform) },
+                    valueRange = 64f..320f,
+                )
+
+                StudioSwitchRow(
+                    title = "Show on Lock Screen",
+                    subtitle = "Display this photo when display is awake",
+                    checked = activeSticker.showInLock,
+                    onCheckedChange = { v ->
+                        tick()
+                        onCommitTransform(transform.updateSticker(activeSticker.id) { it.copy(showInLock = v) })
+                    },
+                )
+                StudioSwitchRow(
+                    title = "Show on Always-On Display",
+                    subtitle = "Display this photo on OLED AOD",
+                    checked = activeSticker.showInAod,
+                    onCheckedChange = { v ->
+                        tick()
+                        onCommitTransform(transform.updateSticker(activeSticker.id) { it.copy(showInAod = v) })
+                    },
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            onCommitTransform(
+                                transform.resetTarget(LockEditableTarget.STICKER, stickerId = activeSticker.id)
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset Photo")
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            tick()
+                            onDeleteSticker(activeSticker.id)
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Remove")
+                    }
+                }
             }
         }
     }

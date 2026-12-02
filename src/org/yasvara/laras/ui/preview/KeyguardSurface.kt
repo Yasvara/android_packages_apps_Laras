@@ -124,6 +124,25 @@ class KeyguardRenderer(context: Context) : PreviewSession {
         if (supportsDrafts) send(MESSAGE_YAS_DRAFT, changes)
     }
 
+    /** Streams live AOD preview state (`dozeAmount` 0..1, mode, independent clock/date/wallpaper) to SystemUI. */
+    fun setAodPreview(
+        dozeAmount: Float,
+        mode: String = "lock",
+        clockFace: String = "same",
+        dateStyle: String = "same",
+        wallpaperPath: String = "",
+    ) {
+        draft(
+            bundleOf(
+                KEY_YAS_DOZE_AMOUNT to dozeAmount.coerceIn(0f, 1f),
+                KEY_YAS_AOD_MODE to mode,
+                KEY_YAS_AOD_CLOCK_FACE to clockFace,
+                KEY_YAS_AOD_DATE_STYLE to dateStyle,
+                KEY_YAS_AOD_WALLPAPER_PATH to wallpaperPath,
+            )
+        )
+    }
+
     /** Goes back to previewing the saved settings. */
     fun clearDraft() {
         pendingDraft = null
@@ -193,15 +212,24 @@ class KeyguardRenderer(context: Context) : PreviewSession {
         /** The clock face, as the bounds of whatever size of it is showing. */
         const val ELEMENT_CLOCK = "clock"
         const val ELEMENT_DATE = "date"
+        const val ELEMENT_CHARGING = "charging"
         const val ELEMENT_UDFPS = "udfps"
         const val ELEMENT_START_SHORTCUT = "start_shortcut"
         const val ELEMENT_END_SHORTCUT = "end_shortcut"
+        const val ELEMENT_AOD_NOTIFS = "aod_notifications"
 
         /** A draft clock face, as JSON in the form of Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE. */
         const val KEY_CLOCK_FACE = "clock_face"
 
-        /** A draft 8-point dynamic clock transform JSON (mirrors LockLayout.ClockTransform). */
+        /** A draft full lock screen / AOD transform & Photoshop layer JSON (mirrors LockLayout.ClockTransform). */
         const val KEY_CLOCK_TRANSFORM = "yas_clock_transform"
+
+        /** Live AOD preview draft keys forwarded to SystemUI `KeyguardPreviewRenderer`. */
+        const val KEY_YAS_DOZE_AMOUNT = "yas_doze_amount"
+        const val KEY_YAS_AOD_MODE = "yas_aod_mode"
+        const val KEY_YAS_AOD_CLOCK_FACE = "yas_aod_clock_face"
+        const val KEY_YAS_AOD_DATE_STYLE = "yas_aod_date_style"
+        const val KEY_YAS_AOD_WALLPAPER_PATH = "yas_aod_wallpaper_path"
 
         private const val KEY_YAS_PROTOCOL = "yas_protocol"
         private const val YAS_PROTOCOL_DRAFTS = 2

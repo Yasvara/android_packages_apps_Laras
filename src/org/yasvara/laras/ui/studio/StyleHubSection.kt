@@ -463,37 +463,47 @@ fun StyleHubSection(
             }
         }
 
-        HubSectionTitle("Biometrics, Boot & Charging")
+        HubSectionTitle("Glass, Boot & Offline Charging")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val blurSec = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "blur") }
+            val blurName =
+                remember(blurSec) {
+                    val sid = blurSec.optInt("surface", KacaPresetParams.ARCH_CRYSTAL_FROST)
+                    KacaPresetParams.fromId(sid, blurSec.optString("custom", ""), isDark = true).label
+                }
             BentoCard(
-                title = "Fingerprint & UDFPS",
-                subtitle = "${udfps.optString("animation", "none").replace('_', ' ')}",
+                title = "Glass & Blur",
+                subtitle = blurName,
                 modifier = Modifier.weight(1f),
-                onClick = { onOpen(Route.Editor(StudioSurface.UDFPS_BIOMETRICS)) },
+                onClick = { onOpen(Route.Editor(StudioSurface.GLASS_BLUR)) },
             ) {
                 Box(
                     modifier =
                         Modifier.fillMaxWidth()
                             .height(74.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF060910))
-                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF1E3A5F), Color(0xFF4C1D95), Color(0xFF0F766E))
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        Modifier.size(44.dp)
-                            .clip(CircleShape)
-                            .background(colors.primaryContainer.copy(alpha = 0.25f))
-                            .border(1.5.dp, Color(0xFF38BDF8), CircleShape),
+                        Modifier.size(width = 78.dp, height = 38.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Fingerprint, null, Modifier.size(24.dp), tint = Color.White)
+                        Icon(Icons.Rounded.BlurOn, null, Modifier.size(22.dp), tint = Color.White)
                     }
                 }
             }
 
             BentoCard(
-                title = "Charging Effects",
+                title = "Offline Charging",
                 subtitle = charger.optString("style", "aosp").replace('_', ' '),
                 modifier = Modifier.weight(1f),
                 onClick = { onOpen(Route.Editor(StudioSurface.CHARGING_EFFECTS)) },
@@ -512,7 +522,7 @@ fun StyleHubSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.size(24.dp), tint = Color(0xFF34D399))
-                        Text("33W", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("OFFLINE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }

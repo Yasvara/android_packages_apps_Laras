@@ -59,10 +59,10 @@ val Surface.icon: ImageVector
         Surface.LOCK_SCREEN -> Icons.Rounded.Lock
         Surface.HOME_SCREEN -> Icons.Rounded.Home
         Surface.SHADE -> Icons.Rounded.Tune
+        Surface.GLASS_BLUR -> Icons.Rounded.BlurOn
         Surface.NAVBAR_IME -> Icons.Rounded.Keyboard
         Surface.FONTS_EMOJI -> Icons.Rounded.FontDownload
         Surface.ALWAYS_ON -> Icons.Rounded.Brightness2
-        Surface.UDFPS_BIOMETRICS -> Icons.Rounded.Fingerprint
         Surface.SCREEN_TRANSITIONS -> Icons.Rounded.BlurOn
         Surface.BOOT_LIVEBOOT -> Icons.Rounded.Terminal
         Surface.CHARGING_EFFECTS -> Icons.Rounded.BatteryChargingFull

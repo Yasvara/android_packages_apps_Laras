@@ -5,19 +5,23 @@
 
 package org.yasvara.laras.ui.studio
 
+import android.graphics.Typeface
 import android.net.Uri
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -38,17 +41,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +59,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,27 +68,34 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -95,44 +106,176 @@ import org.yasvara.laras.data.PrefSnapshot
 import org.yasvara.laras.data.theme.EmojiFontApplier
 import org.yasvara.laras.data.theme.YasThemeJson
 
-private val UPPER_CHARS = ('A'..'Z').map { it.toString() }
-private val LOWER_CHARS = ('a'..'z').map { it.toString() }
-private val DIGIT_CHARS = ('0'..'9').map { it.toString() }
-private val SYMBOL_CHARS =
-    listOf("!", "@", "#", "$", "%", "&", "*", "+", "-", "=", "€", "¥", "£", "°", "±", "×", "÷", "?", "§", "∞")
-private val EXTENDED_CHARS =
-    listOf("Á", "É", "Í", "Ó", "Ú", "Ñ", "Ü", "Ç", "é", "ñ", "ü", "ß", "Ø", "Æ")
-private val EMOJI_GLYPHS =
-    listOf(
-        "😀", "😃", "😄", "😁", "😂", "🤣", "🥰", "😍", "🤩", "🥹",
-        "😎", "🥳", "😤", "🤯", "👍", "👏", "🙌", "🙏", "🫶", "🫡",
-        "🔥", "❤️", "🧡", "💛", "💚", "💙", "💜", "💯", "✨", "🚀",
-        "⚡", "🎧", "📱", "🎮", "🎵", "🌈", "🌙", "☕", "🍕", "🫠",
-    )
+private val FONT_SIZE_PRESETS = listOf(
+    "XS" to 0.85f,
+    "S" to 0.90f,
+    "M" to 1.00f,
+    "L" to 1.15f,
+    "XL" to 1.30f,
+    "XXL" to 1.50f,
+)
 
-private val FONT_SIZE_PRESETS =
-    listOf(
-        "XS" to 0.85f,
-        "S" to 0.95f,
-        "M" to 1.00f,
-        "L" to 1.15f,
-        "XL" to 1.30f,
-        "XXL" to 1.50f,
-    )
+private val FONT_PACK_SLOTS = listOf(
+    "aosp" to "Default",
+    "inter" to "Inter",
+    "mi_sans" to "Clean Sans",
+    "one_sans" to "Modern Sans",
+    "sf_style" to "Display Sans",
+    "mono" to "Mono",
+    "custom" to "Custom",
+)
 
-private val FONT_PACK_SLOTS =
-    listOf(
-        "aosp" to "Roboto",
-        "inter" to "Inter",
-        "mi_sans" to "MiSans",
-        "one_sans" to "OneSans",
-        "sf_style" to "SF Pro",
-        "mono" to "Mono",
-        "custom" to "Custom",
-    )
+val NAVBAR_PILL_STYLES = listOf(
+    "stock" to "Stock Pill",
+    "capsule" to "Glass Capsule",
+    "split" to "Split Rail",
+    "dot" to "Minimal Dot",
+    "glow" to "Glow Bar",
+    "hairline" to "Thin Hairline",
+)
 
 /**
- * 100% Full-Screen Navbar & Open Keyboard (IME) Live Studio Canvas.
+ * Shared 1:1 visual renderer matching Launcher3 `StashedHandleView.onDraw` & SystemUI `NavigationHandle.onDraw`.
+ */
+private fun DrawScope.drawNavPillStyle(
+    style: String,
+    widthPx: Float,
+    heightPx: Float,
+    bottomOffsetPx: Float,
+    cornerRadiusPx: Float,
+    alpha: Float,
+    baseColor: Color,
+) {
+    val w = widthPx.coerceIn(12f, size.width - 16f)
+    val h = heightPx.coerceIn(2f, 36f)
+    val cx = size.width * 0.5f
+    val bottomY = (size.height - bottomOffsetPx).coerceIn(h + 4f, size.height - 2f)
+    val topY = bottomY - h
+    val leftX = cx - w * 0.5f
+    val r = if (cornerRadiusPx >= 0f) min(cornerRadiusPx, h * 0.5f) else h * 0.5f
+    val cr = CornerRadius(r, r)
+
+    when (style) {
+        "capsule" -> {
+            drawRoundRect(
+                color = baseColor.copy(alpha = (alpha * 0.28f).coerceIn(0f, 1f)),
+                topLeft = Offset(leftX, topY),
+                size = Size(w, h),
+                cornerRadius = cr,
+            )
+            drawRoundRect(
+                color = baseColor.copy(alpha = (alpha * 0.92f).coerceIn(0f, 1f)),
+                topLeft = Offset(leftX, topY),
+                size = Size(w, h),
+                cornerRadius = cr,
+                style = Stroke(width = 1.2.dp.toPx()),
+            )
+            // Crisp top inner highlight sheen
+            if (h >= 3.dp.toPx()) {
+                drawLine(
+                    color = Color.White.copy(alpha = (alpha * 0.5f).coerceIn(0f, 1f)),
+                    start = Offset(leftX + r, topY + 1.dp.toPx()),
+                    end = Offset(leftX + w - r, topY + 1.dp.toPx()),
+                    strokeWidth = 0.8.dp.toPx(),
+                )
+            }
+        }
+        "split" -> {
+            val gap = max(8.dp.toPx(), w * 0.14f)
+            val segW = ((w - gap) * 0.5f).coerceAtLeast(8.dp.toPx())
+            drawRoundRect(
+                color = baseColor.copy(alpha = alpha),
+                topLeft = Offset(leftX, topY),
+                size = Size(segW, h),
+                cornerRadius = cr,
+            )
+            drawRoundRect(
+                color = baseColor.copy(alpha = alpha),
+                topLeft = Offset(cx + gap * 0.5f, topY),
+                size = Size(segW, h),
+                cornerRadius = cr,
+            )
+        }
+        "dot" -> {
+            val dotW = (w * 0.24f).coerceIn(h * 1.5f, h * 4.5f)
+            drawRoundRect(
+                color = baseColor.copy(alpha = alpha),
+                topLeft = Offset(cx - dotW * 0.5f, topY),
+                size = Size(dotW, h),
+                cornerRadius = CornerRadius(h * 0.5f, h * 0.5f),
+            )
+            val sideR = (h * 0.42f).coerceAtLeast(1.8.dp.toPx())
+            val flankDist = max(dotW * 0.5f + sideR * 3.2f, w * 0.32f)
+            drawCircle(
+                color = baseColor.copy(alpha = (alpha * 0.48f).coerceIn(0f, 1f)),
+                radius = sideR,
+                center = Offset(cx - flankDist, topY + h * 0.5f),
+            )
+            drawCircle(
+                color = baseColor.copy(alpha = (alpha * 0.48f).coerceIn(0f, 1f)),
+                radius = sideR,
+                center = Offset(cx + flankDist, topY + h * 0.5f),
+            )
+        }
+        "glow" -> {
+            val layers = listOf(
+                Triple(10.dp.toPx(), 6.dp.toPx(), 0.12f),
+                Triple(6.dp.toPx(), 3.5.dp.toPx(), 0.24f),
+                Triple(3.dp.toPx(), 1.8.dp.toPx(), 0.42f),
+            )
+            for ((ex, ey, mul) in layers) {
+                val rr = CornerRadius(r + ey, r + ey)
+                drawRoundRect(
+                    color = baseColor.copy(alpha = (alpha * mul).coerceIn(0f, 1f)),
+                    topLeft = Offset(leftX - ex, topY - ey),
+                    size = Size(w + ex * 2f, h + ey * 2f),
+                    cornerRadius = rr,
+                )
+            }
+            drawRoundRect(
+                color = baseColor.copy(alpha = alpha),
+                topLeft = Offset(leftX, topY),
+                size = Size(w, h),
+                cornerRadius = cr,
+            )
+        }
+        "hairline" -> {
+            val thinH = min(h, 2.2.dp.toPx())
+            val thinTop = bottomY - thinH
+            val brush = Brush.horizontalGradient(
+                0.0f to Color.Transparent,
+                0.14f to baseColor.copy(alpha = alpha),
+                0.86f to baseColor.copy(alpha = alpha),
+                1.0f to Color.Transparent,
+                startX = leftX,
+                endX = leftX + w,
+            )
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(leftX, thinTop),
+                size = Size(w, thinH),
+                cornerRadius = CornerRadius(thinH * 0.5f, thinH * 0.5f),
+            )
+        }
+        else -> {
+            drawRoundRect(
+                color = baseColor.copy(alpha = alpha),
+                topLeft = Offset(leftX, topY),
+                size = Size(w, h),
+                cornerRadius = cr,
+            )
+        }
+    }
+}
+
+/**
+ * Zero-redundancy, card-free, direct-manipulation Navigation Bar & IME Live Studio:
+ * - NO duplicate fake navigation bar — the REAL OS navigation bar at the very bottom updates live!
+ * - NO hidden modal Customize sheet & NO heavy nested cards — all pill styles, geometry sliders,
+ *   gesture toggles, and live keyboard/IME space controls sit directly in the open space above
+ *   the real bottom navigation bar with symmetric full-width alignment.
+ * - Slim pinned 2D direct drag zone right above the real OS pill lets you also gesture-resize
+ *   Width (↔) and Thickness/Elevation (↕) directly above the real pill.
  */
 @Composable
 fun NavbarImeLiveCanvas(
@@ -146,181 +289,413 @@ fun NavbarImeLiveCanvas(
     val density = LocalDensity.current
     val rawTheme = prefs[Prefs.theme]
     val nav = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "navbar") }
-    val emoji = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "emoji") }
 
-    val pillLen = nav.optInt("pillLengthDp", 108).coerceIn(48, 220)
-    val pillThick = nav.optInt("pillThicknessDp", 4).coerceIn(2, 8)
-    val pillAlpha = (nav.optInt("pillOpacity", 85).coerceIn(0, 100)) / 100f
+    val savedStyle = nav.optString("style", "stock")
+    val savedLen = nav.optDouble("pillLengthDp", 108.0).toFloat().coerceIn(24f, 240f)
+    val savedThick = nav.optDouble("pillThicknessDp", 4.0).toFloat().coerceIn(1.5f, 10f)
+    val savedBottom = nav.optDouble("bottomOffsetDp", 10.0).toFloat().coerceIn(2f, 20f)
+    val savedCorner = nav.optDouble("cornerRadiusDp", -1.0).toFloat()
+    val savedOpacity = nav.optInt("pillOpacity", 85).coerceIn(0, 100)
     val hideImeSpace = nav.optBoolean("hideImeSpace", false)
-    val activeEmojiPack = emoji.optString("pack", "noto")
-    val liveEmojiTf =
-        remember(activeEmojiPack, emoji.optString("customPath", "")) {
-            FontFamily(
-                EmojiFontApplier.loadTypeface(
-                    context,
-                    activeEmojiPack,
-                    emoji.optString("customPath", ""),
-                    isEmoji = true,
-                )
-            )
-        }
+    val hideNavHint = remember(rawTheme) {
+        Settings.System.getInt(resolver, "navigation_bar_hint", 1) == 0
+    }
+    var localHideNavHint by remember(hideNavHint) { mutableStateOf(hideNavHint) }
+    var imeSwitcher by remember {
+        mutableStateOf(Settings.Secure.getInt(resolver, "ime_switcher_button_in_navbar_enabled", 1) == 1)
+    }
+    var backSensitivity by remember {
+        mutableFloatStateOf(
+            Settings.Secure.getFloat(resolver, "back_gesture_inset_scale_left", 1.0f).coerceIn(0.5f, 2.0f)
+        )
+    }
+
+    // Smooth optimistic drag state so pointerInput NEVER restarts mid-drag!
+    var dragLen by remember { mutableStateOf<Float?>(null) }
+    var dragThick by remember { mutableStateOf<Float?>(null) }
+    var dragBottom by remember { mutableStateOf<Float?>(null) }
+    var isDraggingPad by remember { mutableStateOf(false) }
+    var padThumbNorm by remember { mutableStateOf(Offset.Zero) }
+    var verticalDragControlsElevation by remember { mutableStateOf(false) }
+
+    val curLen = dragLen ?: savedLen
+    val curThick = dragThick ?: savedThick
+    val curBottom = dragBottom ?: savedBottom
+    val latestLen by rememberUpdatedState(savedLen)
+    val latestThick by rememberUpdatedState(savedThick)
+    val latestBottom by rememberUpdatedState(savedBottom)
+    val latestVertMode by rememberUpdatedState(verticalDragControlsElevation)
 
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    var sampleText by remember { mutableStateOf("Ketik disini · Test IME chin & emoji 😀🔥🚀✨") }
-
-    LaunchedEffect(fullScreen) {
-        if (fullScreen) {
-            delay(160L)
-            runCatching {
-                focusRequester.requestFocus()
-                keyboard?.show()
-            }
-        }
-    }
+    var sampleText by remember { mutableStateOf("Test live keyboard & IME space · 😀🔥✨") }
+    val cs = MaterialTheme.colorScheme
+    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     Surface(
         modifier = modifier.fillMaxSize().imePadding(),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = cs.surface,
+        contentColor = cs.onSurface,
     ) {
         Column(
             modifier =
                 Modifier.fillMaxSize()
-                    .then(if (fullScreen) Modifier.statusBarsPadding().padding(top = 60.dp) else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                    .then(if (fullScreen) Modifier.statusBarsPadding().padding(top = 56.dp) else Modifier),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+            // Card-free, full-width scrollable live settings directly above the REAL OS navbar!
+            Column(
+                modifier =
+                    Modifier.weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // 1. Live Pill Style (immediately updates real bottom OS pill)
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Text(
+                        "PILL STYLE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                    )
+                    TextButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            YasThemeJson.mutateSection(resolver, "navbar") {
+                                it.put("style", "stock")
+                                it.put("pillLengthDp", 108.0)
+                                it.put("pillThicknessDp", 4.0)
+                                it.put("bottomOffsetDp", 10.0)
+                                it.put("cornerRadiusDp", -1.0)
+                                it.put("pillOpacity", 85)
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "Live Keyboard Test",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        focusRequester.requestFocus()
-                                        keyboard?.show()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Keyboard, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Show", fontSize = 12.sp)
-                                }
-                                FilledTonalButton(
-                                    onClick = { keyboard?.hide() },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                ) {
-                                    Icon(Icons.Rounded.KeyboardHide, null, Modifier.size(16.dp))
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                                    .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                        RoundedCornerShape(14.dp),
-                                    )
-                                    .padding(12.dp)
-                        ) {
-                            BasicTextField(
-                                value = sampleText,
-                                onValueChange = { sampleText = it },
-                                textStyle =
-                                    TextStyle(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 16.sp,
-                                        fontFamily = liveEmojiTf,
-                                    ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Hide IME Bottom Space & Arrow",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    if (hideImeSpace) "Chin & down-arrow hidden (reopen IME to verify)"
-                                    else "System default IME bar",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = hideImeSpace,
-                                onCheckedChange = { v ->
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    YasThemeJson.mutateSection(resolver, "navbar") { it.put("hideImeSpace", v) }
-                                },
-                            )
-                        }
+                        Icon(Icons.Rounded.RestartAlt, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset", fontSize = 12.sp)
                     }
                 }
-            }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(NAVBAR_PILL_STYLES, key = { it.first }) { (id, label) ->
+                        val selected = savedStyle == id
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                tick()
+                                YasThemeJson.mutateSection(resolver, "navbar") { it.put("style", id) }
+                            },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                        )
+                    }
+                }
 
-            Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+
+                // 2. Direct Inline Geometry & Optics (zero cards, live 60Hz feedback on real bottom pill!)
                 Text(
-                    "Drag pill edge · ${pillLen} × ${pillThick} dp · ${(pillAlpha * 100).roundToInt()}%",
+                    "PILL GEOMETRY & OPTICS",
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Width", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${"%.0f".format(curLen)} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                    Slider(
+                        value = curLen,
+                        onValueChange = { f ->
+                            YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillLengthDp", f.toDouble()) }
+                        },
+                        valueRange = 24f..240f,
+                    )
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Thickness", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${"%.1f".format(curThick)} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                    Slider(
+                        value = curThick,
+                        onValueChange = { f ->
+                            YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillThicknessDp", f.toDouble()) }
+                        },
+                        valueRange = 1.5f..10f,
+                    )
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bottom Elevation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${"%.0f".format(curBottom)} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                    Slider(
+                        value = curBottom,
+                        onValueChange = { f ->
+                            YasThemeJson.mutateSection(resolver, "navbar") { it.put("bottomOffsetDp", f.toDouble()) }
+                        },
+                        valueRange = 2f..20f,
+                    )
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Corner Radius", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (savedCorner < 0f) "Auto" else "${"%.1f".format(savedCorner)} dp",
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                        )
+                    }
+                    Slider(
+                        value = if (savedCorner < 0f) 5f else savedCorner.coerceIn(0f, 10f),
+                        onValueChange = { f ->
+                            YasThemeJson.mutateSection(resolver, "navbar") { it.put("cornerRadiusDp", f.toDouble()) }
+                        },
+                        valueRange = 0f..10f,
+                    )
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Opacity", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("$savedOpacity%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                    Slider(
+                        value = savedOpacity.toFloat(),
+                        onValueChange = { f ->
+                            YasThemeJson.mutateSection(resolver, "navbar") {
+                                it.put("pillOpacity", f.roundToInt().coerceIn(0, 100))
+                            }
+                        },
+                        valueRange = 0f..100f,
+                    )
+                }
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+
+                // 3. Direct Live Keyboard & IME Space Tester (inline, no card box)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "KEYBOARD & IME SPACE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            focusRequester.requestFocus()
+                            keyboard?.show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Rounded.Keyboard, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Test Keyboard", fontSize = 12.sp)
+                    }
+                    FilledTonalIconButton(
+                        onClick = { keyboard?.hide() },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Rounded.KeyboardHide, "Hide keyboard", Modifier.size(17.dp))
+                    }
+                }
+
                 Box(
                     modifier =
                         Modifier.fillMaxWidth()
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .pointerInput(pillLen) {
-                                var dragAccum = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragAccum = 0f },
-                                    onHorizontalDrag = { change, amount ->
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cs.surfaceContainerLow)
+                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    BasicTextField(
+                        value = sampleText,
+                        onValueChange = { sampleText = it },
+                        textStyle = TextStyle(
+                            color = cs.onSurface,
+                            fontSize = 15.sp,
+                            fontFamily = FontFamily.Default,
+                        ),
+                        cursorBrush = SolidColor(cs.primary),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    )
+                }
+
+                StudioSwitchRow(
+                    title = "Hide IME Bottom Space & Arrow",
+                    subtitle = if (hideImeSpace) "Hidden live in real time — keep keyboard open to see" else "Standard IME bottom bar active",
+                    checked = hideImeSpace,
+                    onCheckedChange = { v ->
+                        tick()
+                        YasThemeJson.mutateSection(resolver, "navbar") { it.put("hideImeSpace", v) }
+                    },
+                )
+                StudioSwitchRow(
+                    title = "Keyboard Switcher Button",
+                    subtitle = "Show input method selector icon in IME bar",
+                    checked = imeSwitcher,
+                    onCheckedChange = { v ->
+                        tick()
+                        imeSwitcher = v
+                        runCatching {
+                            Settings.Secure.putInt(resolver, "ime_switcher_button_in_navbar_enabled", if (v) 1 else 0)
+                        }
+                    },
+                )
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+
+                // 4. Unified System Gesture Bar Controls
+                Text(
+                    "GESTURE BAR & SENSITIVITY",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                )
+                StudioSwitchRow(
+                    title = "Hide Gesture Navigation Pill",
+                    subtitle = if (localHideNavHint) "System gesture pill hidden" else "Live gesture pill visible at bottom",
+                    checked = localHideNavHint,
+                    onCheckedChange = { hide ->
+                        tick()
+                        localHideNavHint = hide
+                        runCatching {
+                            Settings.System.putInt(resolver, "navigation_bar_hint", if (hide) 0 else 1)
+                        }
+                    },
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Back Gesture Edge Width", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${(backSensitivity * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                    Slider(
+                        value = backSensitivity,
+                        onValueChange = { v ->
+                            backSensitivity = v
+                            runCatching {
+                                Settings.Secure.putFloat(resolver, "back_gesture_inset_scale_left", v)
+                                Settings.Secure.putFloat(resolver, "back_gesture_inset_scale_right", v)
+                            }
+                        },
+                        valueRange = 0.5f..2.0f,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            // Pinned Slim Direct 2D Gesture Pad directly above the REAL OS Navigation Bar (ZERO duplicate pill!)
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .background(if (isDraggingPad) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerLowest)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier.weight(1f)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cs.surfaceContainerHigh.copy(alpha = 0.7f))
+                            .border(
+                                width = if (isDraggingPad) 1.5.dp else 1.dp,
+                                color = if (isDraggingPad) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .pointerInput(Unit) {
+                                var startW = 108f
+                                var startH = 4f
+                                var startB = 10f
+                                var accX = 0f
+                                var accY = 0f
+                                var lastPushMs = 0L
+                                detectDragGestures(
+                                    onDragStart = {
+                                        startW = latestLen
+                                        startH = latestThick
+                                        startB = latestBottom
+                                        accX = 0f
+                                        accY = 0f
+                                        lastPushMs = 0L
+                                        isDraggingPad = true
+                                        padThumbNorm = Offset.Zero
+                                        view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                                    },
+                                    onDragEnd = {
+                                        val fw = dragLen ?: startW
+                                        val fh = dragThick ?: startH
+                                        val fb = dragBottom ?: startB
+                                        YasThemeJson.mutateSection(resolver, "navbar") {
+                                            it.put("pillLengthDp", fw.toDouble())
+                                            it.put("pillThicknessDp", fh.toDouble())
+                                            it.put("bottomOffsetDp", fb.toDouble())
+                                        }
+                                        dragLen = null
+                                        dragThick = null
+                                        dragBottom = null
+                                        isDraggingPad = false
+                                        padThumbNorm = Offset.Zero
+                                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                    },
+                                    onDragCancel = {
+                                        dragLen = null
+                                        dragThick = null
+                                        dragBottom = null
+                                        isDraggingPad = false
+                                        padThumbNorm = Offset.Zero
+                                    },
+                                    onDrag = { change, amt ->
                                         change.consume()
-                                        dragAccum += amount
-                                        val deltaDp = (dragAccum / density.density).roundToInt() * 2
-                                        if (deltaDp != 0) {
-                                            dragAccum = 0f
-                                            val next = (pillLen + deltaDp).coerceIn(48, 220)
-                                            if (next != pillLen) {
+                                        accX += amt.x
+                                        accY += amt.y
+                                        val d = density.density.coerceAtLeast(1f)
+                                        val nextW = (startW + (accX / d) * 1.4f).coerceIn(24f, 240f)
+                                        dragLen = nextW
+                                        padThumbNorm = Offset(
+                                            x = (accX / (100f * d)).coerceIn(-1f, 1f),
+                                            y = (accY / (42f * d)).coerceIn(-1f, 1f),
+                                        )
+                                        val nowMs = android.os.SystemClock.uptimeMillis()
+                                        val shouldPush = (nowMs - lastPushMs) >= 18L
+                                        if (latestVertMode) {
+                                            val nextB = (startB - (accY / d) * 0.45f).coerceIn(2f, 20f)
+                                            dragBottom = nextB
+                                            if (shouldPush) {
+                                                lastPushMs = nowMs
                                                 YasThemeJson.mutateSection(resolver, "navbar") {
-                                                    it.put("pillLengthDp", next)
+                                                    it.put("pillLengthDp", nextW.toDouble())
+                                                    it.put("bottomOffsetDp", nextB.toDouble())
+                                                }
+                                            }
+                                        } else {
+                                            val nextH = (startH - (accY / d) * 0.14f).coerceIn(1.5f, 10f)
+                                            dragThick = nextH
+                                            if (shouldPush) {
+                                                lastPushMs = nowMs
+                                                YasThemeJson.mutateSection(resolver, "navbar") {
+                                                    it.put("pillLengthDp", nextW.toDouble())
+                                                    it.put("pillThicknessDp", nextH.toDouble())
                                                 }
                                             }
                                         }
@@ -329,20 +704,44 @@ fun NavbarImeLiveCanvas(
                             },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier.width(pillLen.dp)
-                                .height(pillThick.dp)
-                                .alpha(pillAlpha)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface)
+                    val primaryColor = cs.primary
+                    Canvas(Modifier.fillMaxSize()) {
+                        val cx = size.width * 0.5f + padThumbNorm.x * (size.width * 0.34f)
+                        val cy = size.height * 0.5f + padThumbNorm.y * (size.height * 0.24f)
+                        if (isDraggingPad) {
+                            drawCircle(primaryColor.copy(alpha = 0.22f), 14.dp.toPx(), Offset(cx, cy))
+                            drawCircle(primaryColor, 4.5.dp.toPx(), Offset(cx, cy))
+                        }
+                    }
+                    Text(
+                        text = if (localHideNavHint) "Pill hidden"
+                        else "Drag ↔ ${"%.0f".format(curLen)}dp · ↕ ${if (verticalDragControlsElevation) "Y ${"%.0f".format(curBottom)}dp" else "${"%.1f".format(curThick)}dp"}  ↓",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (isDraggingPad) cs.primary else cs.onSurfaceVariant,
                     )
                 }
+                FilterChip(
+                    selected = verticalDragControlsElevation,
+                    onClick = {
+                        tick()
+                        verticalDragControlsElevation = !verticalDragControlsElevation
+                    },
+                    label = {
+                        Text(
+                            if (verticalDragControlsElevation) "↕ Y" else "↕ H",
+                            fontSize = 11.sp,
+                        )
+                    },
+                )
             }
         }
     }
 }
 
+/**
+ * Unified Navigation Bar Studio Inspector — ALL navbar, gesture, pill style, 2D geometry, and IME settings in one place!
+ */
 @Composable
 fun StudioNavbarImeControls(prefs: PrefSnapshot) {
     val context = LocalContext.current
@@ -351,59 +750,167 @@ fun StudioNavbarImeControls(prefs: PrefSnapshot) {
     val rawTheme = prefs[Prefs.theme]
     val nav = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "navbar") }
 
+    val curStyle = nav.optString("style", "stock")
+    val pillLen = nav.optDouble("pillLengthDp", 108.0).toFloat().coerceIn(24f, 240f)
+    val pillThick = nav.optDouble("pillThicknessDp", 4.0).toFloat().coerceIn(1.5f, 10f)
+    val bottomOff = nav.optDouble("bottomOffsetDp", 10.0).toFloat().coerceIn(2f, 20f)
+    val cornerRad = nav.optDouble("cornerRadiusDp", -1.0).toFloat()
+    val pillOpacity = nav.optInt("pillOpacity", 85).coerceIn(0, 100)
+
+    var hideNavHint by remember {
+        mutableStateOf(Settings.System.getInt(resolver, "navigation_bar_hint", 1) == 0)
+    }
+    var imeSwitcher by remember {
+        mutableStateOf(Settings.Secure.getInt(resolver, "ime_switcher_button_in_navbar_enabled", 1) == 1)
+    }
+    var backSensitivity by remember {
+        mutableFloatStateOf(
+            Settings.Secure.getFloat(resolver, "back_gesture_inset_scale_left", 1.0f).coerceIn(0.5f, 2.0f)
+        )
+    }
+
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StudioCard("Gesture Navbar Pill") {
-            val pillLen = nav.optInt("pillLengthDp", 108)
-            Row(Modifier.fillMaxWidth()) {
-                Text("Pill Width", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text("${pillLen} dp", style = MaterialTheme.typography.labelMedium)
-            }
-            Slider(
-                value = pillLen.toFloat(),
-                onValueChange = { f ->
-                    val v = f.roundToInt()
-                    YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillLengthDp", v) }
-                },
-                valueRange = 48f..220f,
-            )
-
-            val pillThick = nav.optInt("pillThicknessDp", 4)
-            Row(Modifier.fillMaxWidth()) {
-                Text("Pill Height", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text("${pillThick} dp", style = MaterialTheme.typography.labelMedium)
-            }
-            Slider(
-                value = pillThick.toFloat(),
-                onValueChange = { f ->
-                    val v = f.roundToInt().coerceIn(2, 8)
-                    if (v != pillThick) {
-                        tick()
-                        YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillThicknessDp", v) }
+        // 1. 6 Real Pill Styles
+        StudioCard("Navigation Pill Style") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(NAVBAR_PILL_STYLES, key = { it.first }) { (id, label) ->
+                    val sel = curStyle == id
+                    val cs = MaterialTheme.colorScheme
+                    Surface(
+                        modifier = Modifier
+                            .width(96.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                tick()
+                                YasThemeJson.mutateSection(resolver, "navbar") { it.put("style", id) }
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (sel) cs.primaryContainer.copy(alpha = 0.65f) else cs.surfaceContainerHighest,
+                        border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) cs.primary else Color.Transparent),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+                                drawNavPillStyle(
+                                    style = id,
+                                    widthPx = size.width * 0.68f,
+                                    heightPx = 4.dp.toPx(),
+                                    bottomOffsetPx = 9.dp.toPx(),
+                                    cornerRadiusPx = -1f,
+                                    alpha = 0.95f,
+                                    baseColor = if (sel) cs.onPrimaryContainer else cs.onSurface,
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                },
-                valueRange = 2f..8f,
-                steps = 5,
+                }
+            }
+        }
+
+        // 2. Continuous Dynamic Geometry (Width, Thickness, Elevation, Corner Radius, Opacity)
+        StudioCard("Dynamic Geometry & Optics") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Width", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${"%.0f".format(pillLen)} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = pillLen,
+                onValueChange = { f -> YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillLengthDp", f.toDouble()) } },
+                valueRange = 24f..240f,
             )
 
-            val pillOpacity = nav.optInt("pillOpacity", 85)
-            Row(Modifier.fillMaxWidth()) {
-                Text("Pill Opacity", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text("$pillOpacity%", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Thickness", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${"%.1f".format(pillThick)} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = pillThick,
+                onValueChange = { f -> YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillThicknessDp", f.toDouble()) } },
+                valueRange = 1.5f..10f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Bottom Elevation", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${"%.0f".format(bottomOff)} dp", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = bottomOff,
+                onValueChange = { f -> YasThemeJson.mutateSection(resolver, "navbar") { it.put("bottomOffsetDp", f.toDouble()) } },
+                valueRange = 2f..20f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Corner Radius", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (cornerRad < 0f) "Auto (Full)" else "${"%.1f".format(cornerRad)} dp",
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            Slider(
+                value = if (cornerRad < 0f) 5f else cornerRad.coerceIn(0f, 10f),
+                onValueChange = { f -> YasThemeJson.mutateSection(resolver, "navbar") { it.put("cornerRadiusDp", f.toDouble()) } },
+                valueRange = 0f..10f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Opacity", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("$pillOpacity%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
             }
             Slider(
                 value = pillOpacity.toFloat(),
                 onValueChange = { f ->
-                    val v = f.roundToInt().coerceIn(0, 100)
-                    YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillOpacity", v) }
+                    YasThemeJson.mutateSection(resolver, "navbar") { it.put("pillOpacity", f.roundToInt().coerceIn(0, 100)) }
                 },
                 valueRange = 0f..100f,
             )
 
+            TextButton(
+                onClick = {
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "navbar") {
+                        it.put("style", "stock")
+                        it.put("pillLengthDp", 108.0)
+                        it.put("pillThicknessDp", 4.0)
+                        it.put("bottomOffsetDp", 10.0)
+                        it.put("cornerRadiusDp", -1.0)
+                        it.put("pillOpacity", 85)
+                    }
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(Icons.Rounded.RestartAlt, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Reset Pill Geometry")
+            }
+        }
+
+        // 3. Unified System Navbar, Gesture Bar & IME Settings
+        StudioCard("System Navbar & IME Behavior") {
+            StudioSwitchRow(
+                title = "Hide Gesture Pill (Immersive)",
+                subtitle = "Hides the bottom navigation indicator bar system-wide",
+                checked = hideNavHint,
+                onCheckedChange = { hide ->
+                    tick()
+                    hideNavHint = hide
+                    runCatching { Settings.System.putInt(resolver, "navigation_bar_hint", if (hide) 0 else 1) }
+                },
+            )
             StudioSwitchRow(
                 title = "Hide IME Bottom Space & Arrow",
-                subtitle = "Remove chin & dismiss down-arrow beneath keyboard",
+                subtitle = "Applies live immediately — removes keyboard chin & dismiss arrow",
                 checked = nav.optBoolean("hideImeSpace", false),
                 onCheckedChange = { v ->
                     tick()
@@ -411,13 +918,31 @@ fun StudioNavbarImeControls(prefs: PrefSnapshot) {
                 },
             )
             StudioSwitchRow(
-                title = "IME Cursor Arrows",
-                subtitle = "Left/right cursor buttons while typing",
-                checked = nav.optBoolean("showImeArrows", false),
+                title = "Keyboard Switcher Button",
+                subtitle = "Show input method selector icon in IME navigation bar",
+                checked = imeSwitcher,
                 onCheckedChange = { v ->
                     tick()
-                    YasThemeJson.mutateSection(resolver, "navbar") { it.put("showImeArrows", v) }
+                    imeSwitcher = v
+                    runCatching {
+                        Settings.Secure.putInt(resolver, "ime_switcher_button_in_navbar_enabled", if (v) 1 else 0)
+                    }
                 },
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Back Gesture Edge Width", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("${(backSensitivity * 100).roundToInt()}%", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+            }
+            Slider(
+                value = backSensitivity,
+                onValueChange = { v ->
+                    backSensitivity = v
+                    runCatching {
+                        Settings.Secure.putFloat(resolver, "back_gesture_inset_scale_left", v)
+                        Settings.Secure.putFloat(resolver, "back_gesture_inset_scale_right", v)
+                    }
+                },
+                valueRange = 0.5f..2.0f,
             )
         }
     }
@@ -425,10 +950,10 @@ fun StudioNavbarImeControls(prefs: PrefSnapshot) {
 
 /**
  * 100% Full-Screen Fonts & Emoji Live Canvas:
- * - Expressive Font Size selector: `XS / S / M / L / XL / XXL` pills + numeric `%` / `sp` stepper + slider!
- * - Complete `A–Z`, `a–z`, `0–9`, Symbols, Extended Latin, & Color Emoji Glyph Coverage Inspector!
+ * - Compact live Font Scale bar (XS..XXL + stepper + slider)
+ * - Full Searchable Android Emoji Browser (500+ named emojis across all categories + skin tones + ZWJ + Unicode 15–17)
+ * - Complete Unicode Symbols & Global Scripts Inspector rendered with the REAL active `Typeface`!
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FontsEmojiLiveCanvas(
     prefs: PrefSnapshot,
@@ -455,13 +980,8 @@ fun FontsEmojiLiveCanvas(
             EmojiFontApplier.loadTypeface(context, emojiPack, emojiPath, isEmoji = true)
         }
 
-    val allTextGlyphs = remember { UPPER_CHARS + LOWER_CHARS + DIGIT_CHARS + SYMBOL_CHARS + EXTENDED_CHARS }
-    val textCoverage = remember(uiTypeface) { EmojiFontApplier.checkCoverage(uiTypeface, allTextGlyphs) }
-    val emojiCoverage = remember(emojiTypeface) { EmojiFontApplier.checkCoverage(emojiTypeface, EMOJI_GLYPHS) }
-
     var liveScale by remember { mutableFloatStateOf(EmojiFontApplier.readFontScale(context)) }
     val uiFamily = remember(uiTypeface) { FontFamily(uiTypeface) }
-    val emojiFamily = remember(emojiTypeface) { FontFamily(emojiTypeface) }
     val colors = MaterialTheme.colorScheme
 
     fun applyScale(next: Float) {
@@ -481,286 +1001,92 @@ fun FontsEmojiLiveCanvas(
         color = colors.surface,
         contentColor = colors.onSurface,
     ) {
-        LazyColumn(
+        Column(
             modifier =
                 Modifier.fillMaxSize()
-                    .then(if (fullScreen) Modifier.statusBarsPadding().padding(top = 60.dp) else Modifier),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .then(if (fullScreen) Modifier.statusBarsPadding().padding(top = 60.dp) else Modifier)
+                    .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 78.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. Live 1:1 Size & Specimen Card with XS/S/M/L/XL/XXL + Numeric % / sp Controls
-            item(key = "specimen") {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
+            // Compact Live Typography & Scale Card
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "09:24",
-                                fontSize = (34f * liveScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = uiFamily,
-                            )
-                            CoverageBadge(
-                                label = "Font ${textCoverage.percent}%",
-                                missingCount = textCoverage.missing.size,
-                            )
-                        }
                         Text(
-                            "Size $currentPresetLabel · ${(liveScale * 100).roundToInt()}% (${"%.1f".format(14f * liveScale)} sp)",
-                            fontSize = (15f * liveScale).sp,
-                            fontWeight = FontWeight.SemiBold,
+                            "Aa 09:24 · ${fontPack.uppercase()} / ${emojiPack.uppercase()}",
+                            fontSize = (15f * liveScale.coerceIn(0.85f, 1.25f)).sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = uiFamily,
+                            maxLines = 1,
+                        )
+                        Text(
+                            "$currentPresetLabel · ${(liveScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
                             color = colors.primary,
                         )
-                        Text(
-                            "Sphinx of black quartz, judge my vow — 0123456789",
-                            fontSize = (13.5f * liveScale).sp,
-                            fontFamily = uiFamily,
-                            color = colors.onSurfaceVariant,
-                        )
-
-                        // Expressive XS / S / M / L / XL / XXL Presets
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(FONT_SIZE_PRESETS, key = { it.first }) { (tag, factor) ->
-                                val isSel = abs(liveScale - factor) < 0.03f
-                                FilterChip(
-                                    selected = isSel,
-                                    onClick = { applyScale(factor) },
-                                    label = {
-                                        Text(
-                                            "$tag · ${(factor * 100).roundToInt()}%",
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-
-                        // Numeric Stepper (- / 100% / +) + Fine Slider
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = { applyScale(liveScale - 0.05f) },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(Icons.Rounded.Remove, "Smaller", Modifier.size(18.dp))
-                            }
-                            Slider(
-                                value = liveScale,
-                                onValueChange = { s ->
-                                    liveScale = s
-                                    EmojiFontApplier.writeFontScale(context, s)
-                                },
-                                valueRange = 0.85f..1.50f,
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilledTonalIconButton(
-                                onClick = { applyScale(liveScale + 0.05f) },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, "Larger", Modifier.size(18.dp))
-                            }
-                        }
                     }
-                }
-            }
-
-            // 2. Complete Character Coverage Grid (A–Z, a–z, 0–9, Symbols, Accents)
-            item(key = "upper") {
-                GlyphMapCard("A – Z", UPPER_CHARS, uiFamily, textCoverage.missing, 16f * liveScale)
-            }
-            item(key = "lower") {
-                GlyphMapCard("a – z", LOWER_CHARS, uiFamily, textCoverage.missing, 16f * liveScale)
-            }
-            item(key = "digits_symbols") {
-                GlyphMapCard(
-                    "0 – 9 & Symbols",
-                    DIGIT_CHARS + SYMBOL_CHARS + EXTENDED_CHARS,
-                    uiFamily,
-                    textCoverage.missing,
-                    15f * liveScale,
-                )
-            }
-
-            // 3. Complete Color Emoji Grid + Missing Emoji Detector
-            item(key = "emoji_grid") {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        FilledTonalIconButton(
+                            onClick = { applyScale(liveScale - 0.05f) },
+                            modifier = Modifier.size(30.dp),
                         ) {
-                            Text(
-                                "Emoji · ${emojiPack.uppercase()}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            CoverageBadge(
-                                label = "Emoji ${emojiCoverage.percent}%",
-                                missingCount = emojiCoverage.missing.size,
-                            )
+                            Icon(Icons.Rounded.Remove, "Smaller", Modifier.size(16.dp))
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            EMOJI_GLYPHS.forEach { glyph ->
-                                val isMissing = glyph in emojiCoverage.missing
-                                Box(
-                                    modifier =
-                                        Modifier.size(38.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                if (isMissing) colors.errorContainer
-                                                else colors.surfaceContainerLowest
-                                            )
-                                            .border(
-                                                width = if (isMissing) 1.5.dp else 0.dp,
-                                                color = if (isMissing) colors.error else Color.Transparent,
-                                                shape = RoundedCornerShape(12.dp),
-                                            ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = if (isMissing) "□" else glyph,
-                                        fontSize = 20.sp,
-                                        fontFamily = emojiFamily,
-                                        color = if (isMissing) colors.onErrorContainer else colors.onSurface,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoverageBadge(label: String, missingCount: Int) {
-    val colors = MaterialTheme.colorScheme
-    val ok = missingCount == 0
-    Surface(
-        shape = CircleShape,
-        color = if (ok) colors.primaryContainer else colors.errorContainer,
-        contentColor = if (ok) colors.onPrimaryContainer else colors.onErrorContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                null,
-                Modifier.size(14.dp),
-                tint = if (ok) colors.onPrimaryContainer else colors.onErrorContainer,
-            )
-            Text(
-                text = if (ok) "$label · OK" else "$missingCount missing □",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (ok) colors.onPrimaryContainer else colors.onErrorContainer,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GlyphMapCard(
-    title: String,
-    chars: List<String>,
-    family: FontFamily,
-    missing: Set<String>,
-    fontSizeSp: Float,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerHigh,
-        contentColor = colors.onSurface,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.primary,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                chars.forEach { ch ->
-                    val isMiss = ch in missing
-                    Box(
-                        modifier =
-                            Modifier.size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    if (isMiss) colors.errorContainer else colors.surfaceContainerLowest
-                                )
-                                .border(
-                                    if (isMiss) 1.5.dp else 0.dp,
-                                    if (isMiss) colors.error else Color.Transparent,
-                                    RoundedCornerShape(9.dp),
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (isMiss) "□" else ch,
-                            fontSize = fontSizeSp.coerceIn(13f, 22f).sp,
-                            fontFamily = family,
-                            textAlign = TextAlign.Center,
-                            color = if (isMiss) colors.onErrorContainer else colors.onSurface,
+                        Slider(
+                            value = liveScale,
+                            onValueChange = { s ->
+                                liveScale = s
+                                EmojiFontApplier.writeFontScale(context, s)
+                            },
+                            valueRange = 0.85f..1.50f,
+                            modifier = Modifier.weight(1f),
                         )
+                        FilledTonalIconButton(
+                            onClick = { applyScale(liveScale + 0.05f) },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, "Larger", Modifier.size(16.dp))
+                        }
                     }
                 }
             }
+
+            // Full Searchable Android Emoji & Complete Unicode Symbols Explorer!
+            EmojiSymbolExplorer(
+                uiTypeface = uiTypeface,
+                emojiTypeface = emojiTypeface,
+                fontScale = liveScale,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
         }
     }
 }
 
 /**
  * Fonts & Emoji Studio Inspector Sheet:
- * - 1-tap direct online download for latest Emoji packs (`iOS 26.4`, `OneUI 8.5`, `WhatsApp 2.26`,
- *   `Fluent 3D 26H2`, `Twemoji 17.0`, `OpenMoji 17.0`, `Noto 3D U18`, `JoyPixels 11`)
- * - Rust SFNT verification + `head.fontRevision` re-stamping + system-wide `FontManager` apply
+ * - Properly invokes `FontManager` even when switching back to built-in Noto/Default or re-applying installed packs
+ * - Renders every `PackTile` sample glyph using that pack's REAL loaded `Typeface`!
  */
 @Composable
 fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
     val context = LocalContext.current
-    val resolver = context.contentResolver
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val rawTheme = prefs[Prefs.theme]
@@ -780,10 +1106,9 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@rememberLauncherForActivityResult
             scope.launch {
-                val out =
-                    withContext(Dispatchers.IO) {
-                        EmojiFontApplier.importAndApply(context, uri, pendingFontSlot, isEmoji = false)
-                    }
+                val out = withContext(Dispatchers.IO) {
+                    EmojiFontApplier.importAndApply(context, uri, pendingFontSlot, isEmoji = false)
+                }
                 statusMsg = out.message
                 refreshKey++
             }
@@ -793,10 +1118,9 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@rememberLauncherForActivityResult
             scope.launch {
-                val out =
-                    withContext(Dispatchers.IO) {
-                        EmojiFontApplier.importAndApply(context, uri, pendingEmojiSlot, isEmoji = true)
-                    }
+                val out = withContext(Dispatchers.IO) {
+                    EmojiFontApplier.importAndApply(context, uri, pendingEmojiSlot, isEmoji = true)
+                }
                 statusMsg = out.message
                 refreshKey++
             }
@@ -811,15 +1135,8 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        "Downloading $packName · $downloadPct%",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    LinearProgressIndicator(
-                        progress = { (downloadPct / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Text("Downloading $packName · $downloadPct%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    LinearProgressIndicator(progress = { (downloadPct / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -831,21 +1148,19 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(12.dp),
-                )
+                Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
             }
         }
 
-        StudioCard("Color Emoji Packs (Latest U17/U18 · 1-Tap Download)") {
+        StudioCard("Color Emoji Packs (1-Tap Download · System-Wide)") {
             val activeEmoji = emoji.optString("pack", "noto")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(EmojiFontApplier.ONLINE_EMOJI_CATALOG, key = { it.id }) { entry ->
                     val installedFile = remember(entry.id, refreshKey) {
                         EmojiFontApplier.installedPackFile(context, entry.id, true)
+                    }
+                    val tileTypeface = remember(entry.id, installedFile?.lastModified()) {
+                        installedFile?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
                     }
                     val isBuiltIn = entry.id == "noto"
                     val isActive = activeEmoji == entry.id
@@ -853,42 +1168,44 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
                     PackTile(
                         title = entry.label,
                         sample = "😀",
-                        badge =
-                            when {
-                                isBusy -> "$downloadPct%"
-                                isActive -> "Active"
-                                isBuiltIn || installedFile != null -> "Ready"
-                                else -> "Get · ${entry.version}"
-                            },
+                        sampleTypeface = tileTypeface,
+                        badge = when {
+                            isBusy -> "$downloadPct%"
+                            isActive -> "Active"
+                            isBuiltIn || installedFile != null -> "Ready"
+                            else -> "Get · ${entry.version}"
+                        },
                         showDownloadIcon = !isBuiltIn && installedFile == null && !isBusy,
                         selected = isActive,
                         onClick = {
                             if (downloadingPack != null) return@PackTile
                             tick()
                             if (isBuiltIn) {
-                                YasThemeJson.mutateSection(resolver, "emoji") {
-                                    it.put("pack", "noto")
-                                    it.remove("customPath")
+                                scope.launch {
+                                    val out = withContext(Dispatchers.IO) {
+                                        EmojiFontApplier.resetToSystemDefault(context, isEmoji = true)
+                                    }
+                                    statusMsg = out.message
+                                    refreshKey++
                                 }
-                                statusMsg = "Switched to built-in Noto Emoji"
                             } else if (installedFile != null) {
-                                YasThemeJson.mutateSection(resolver, "emoji") {
-                                    it.put("pack", entry.id)
-                                    it.put("customPath", installedFile.absolutePath)
-                                    it.put("revision", System.currentTimeMillis())
+                                scope.launch {
+                                    val out = withContext(Dispatchers.IO) {
+                                        EmojiFontApplier.applyInstalledPack(context, entry.id, installedFile, isEmoji = true)
+                                    }
+                                    statusMsg = out.message
+                                    refreshKey++
                                 }
-                                statusMsg = "Applied ${entry.label}"
                             } else {
                                 downloadingPack = entry.label
                                 downloadPct = 0
                                 statusMsg = null
                                 scope.launch {
-                                    val out =
-                                        withContext(Dispatchers.IO) {
-                                            EmojiFontApplier.downloadAndApplyEmojiPack(context, entry) { pct ->
-                                                downloadPct = pct
-                                            }
+                                    val out = withContext(Dispatchers.IO) {
+                                        EmojiFontApplier.downloadAndApplyEmojiPack(context, entry) { pct ->
+                                            downloadPct = pct
                                         }
+                                    }
                                     downloadingPack = null
                                     statusMsg = out.message
                                     refreshKey++
@@ -916,30 +1233,39 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(FONT_PACK_SLOTS, key = { it.first }) { (id, label) ->
                     val installedFile = remember(id, refreshKey) { EmojiFontApplier.installedPackFile(context, id, false) }
+                    val tileTypeface = remember(id, installedFile?.lastModified()) {
+                        installedFile?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
+                    }
                     val isBuiltIn = id == "aosp"
                     val isActive = activeFont == id
                     PackTile(
                         title = label,
                         sample = "Aa",
-                        badge =
-                            when {
-                                isActive -> "Active"
-                                isBuiltIn || installedFile != null -> "Ready"
-                                else -> "Import"
-                            },
+                        sampleTypeface = tileTypeface,
+                        badge = when {
+                            isActive -> "Active"
+                            isBuiltIn || installedFile != null -> "Ready"
+                            else -> "Import"
+                        },
                         showDownloadIcon = false,
                         selected = isActive,
                         onClick = {
                             tick()
                             if (isBuiltIn) {
-                                YasThemeJson.mutateSection(resolver, "fonts") {
-                                    it.put("pack", "aosp")
-                                    it.remove("customPath")
+                                scope.launch {
+                                    val out = withContext(Dispatchers.IO) {
+                                        EmojiFontApplier.resetToSystemDefault(context, isEmoji = false)
+                                    }
+                                    statusMsg = out.message
+                                    refreshKey++
                                 }
                             } else if (installedFile != null) {
-                                YasThemeJson.mutateSection(resolver, "fonts") {
-                                    it.put("pack", id)
-                                    it.put("customPath", installedFile.absolutePath)
+                                scope.launch {
+                                    val out = withContext(Dispatchers.IO) {
+                                        EmojiFontApplier.applyInstalledPack(context, id, installedFile, isEmoji = false)
+                                    }
+                                    statusMsg = out.message
+                                    refreshKey++
                                 }
                             } else {
                                 pendingFontSlot = id
@@ -968,12 +1294,14 @@ fun StudioFontsEmojiControls(prefs: PrefSnapshot) {
 private fun PackTile(
     title: String,
     sample: String,
+    sampleTypeface: Typeface?,
     badge: String,
     showDownloadIcon: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val family = remember(sampleTypeface) { sampleTypeface?.let { FontFamily(it) } ?: FontFamily.Default }
     Column(
         modifier =
             Modifier.width(92.dp)
@@ -992,7 +1320,7 @@ private fun PackTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(sample, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(sample, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = family)
         Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -227,6 +227,35 @@ object EmojiFontApplier {
         return installValidatedBytes(context, fontBytes, packId, isEmoji)
     }
 
+    /** Re-applies an already-installed local pack both to theme JSON and system-wide FontManager. */
+    fun applyInstalledPack(
+        context: Context,
+        packId: String,
+        file: File,
+        isEmoji: Boolean,
+    ): InstallOutcome {
+        return try {
+            val raw = file.readBytes()
+            installValidatedBytes(context, raw, packId, isEmoji)
+        } catch (t: Throwable) {
+            InstallOutcome(false, null, "Apply failed: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    /** Resets system emoji/font pack back to built-in default via FontManager + theme JSON. */
+    fun resetToSystemDefault(context: Context, isEmoji: Boolean): InstallOutcome {
+        val section = if (isEmoji) "emoji" else "fonts"
+        val defPack = if (isEmoji) "noto" else "aosp"
+        YasThemeJson.mutateSection(context.contentResolver, section) {
+            it.put("pack", defPack)
+            it.remove("customPath")
+            it.put("revision", System.currentTimeMillis())
+        }
+        val note = trySystemFontManagerReset(context)
+        val label = if (isEmoji) "built-in Noto Emoji" else "default system font"
+        return InstallOutcome(true, null, "Restored $label$note")
+    }
+
     private fun installValidatedBytes(
         context: Context,
         rawBytes: ByteArray,

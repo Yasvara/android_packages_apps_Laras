@@ -46,12 +46,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -101,8 +106,13 @@ fun LockPreview(
     onSelect: (Element?) -> Unit,
     modifier: Modifier = Modifier,
     fullScreen: Boolean = false,
+    notifOffsetXDp: Float = 0f,
     notifOffsetYDp: Float = 0f,
+    notifScale: Float = 1f,
+    notifRotationDeg: Float = 0f,
+    hideNotificationsLayer: Boolean = false,
     onTapUdfps: (() -> Unit)? = null,
+    onNotifBoundsPx: ((android.graphics.Rect?) -> Unit)? = null,
 ) {
     val renderer = LocalKeyguardRenderer.current
     // As on the real lock screen, waiting notifications keep the clock small.
@@ -162,21 +172,70 @@ fun LockPreview(
                             if (fullScreen) clockTargetMod
                             else clockTargetMod.target(Element.LOCK_CLOCK, selected, onSelect)
                         )
-                        if (notificationTop != null && view == LockView.NOTIFICATIONS) {
-                            Notifications(
-                                shown = showNotifications,
-                                private = prefs[Prefs.lockPrivateNotifications],
-                                hintWhenHidden = selected == Element.LOCK_NOTIFICATIONS,
-                                metrics = metrics,
+                        val showNotifBlock =
+                            notificationTop != null && view == LockView.NOTIFICATIONS && !hideNotificationsLayer
+                        DisposableEffect(showNotifBlock) {
+                            if (!showNotifBlock) onNotifBoundsPx?.invoke(null)
+                            onDispose {
+                                if (showNotifBlock) onNotifBoundsPx?.invoke(null)
+                            }
+                        }
+                        if (showNotifBlock) {
+                            val d = LocalDensity.current.density
+                            var rawNotifRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+                            LaunchedEffect(rawNotifRect, notifOffsetXDp, notifOffsetYDp, notifScale, d) {
+                                val r = rawNotifRect ?: return@LaunchedEffect
+                                val cx = (r.left + r.right) * 0.5f + notifOffsetXDp * d
+                                val cy = (r.top + r.bottom) * 0.5f + notifOffsetYDp * d
+                                val hw = (r.width() * 0.5f) * notifScale
+                                val hh = (r.height() * 0.5f) * notifScale
+                                onNotifBoundsPx?.invoke(
+                                    android.graphics.Rect(
+                                        (cx - hw).toInt(),
+                                        (cy - hh).toInt(),
+                                        (cx + hw).toInt(),
+                                        (cy + hh).toInt(),
+                                    )
+                                )
+                            }
+                            Box(
                                 modifier =
-                                    Modifier.graphicsLayer {
-                                            translationY = notifOffsetYDp * density
+                                    Modifier.fillMaxWidth()
+                                        .onGloballyPositioned { coords ->
+                                            val pos = coords.positionInParent()
+                                            val sz = coords.size
+                                            if (sz.width > 0 && sz.height > 0) {
+                                                // Match exact horizontal inset (`metrics.notificationMargin`) so box hugs card edges 1:1
+                                                val sideInsetPx = (metrics.notificationMargin.value * d).toInt()
+                                                val next = android.graphics.Rect(
+                                                    pos.x.toInt() + sideInsetPx,
+                                                    pos.y.toInt(),
+                                                    pos.x.toInt() + sz.width - sideInsetPx,
+                                                    pos.y.toInt() + sz.height,
+                                                )
+                                                if (next != rawNotifRect) rawNotifRect = next
+                                            }
                                         }
-                                        .then(
-                                            if (fullScreen) Modifier
-                                            else Modifier.target(Element.LOCK_NOTIFICATIONS, selected, onSelect)
-                                        ),
-                            )
+                            ) {
+                                Notifications(
+                                    shown = showNotifications,
+                                    private = prefs[Prefs.lockPrivateNotifications],
+                                    hintWhenHidden = selected == Element.LOCK_NOTIFICATIONS,
+                                    metrics = metrics,
+                                    modifier =
+                                        Modifier.graphicsLayer {
+                                                translationX = notifOffsetXDp * density
+                                                translationY = notifOffsetYDp * density
+                                                scaleX = notifScale
+                                                scaleY = notifScale
+                                                rotationZ = notifRotationDeg
+                                            }
+                                            .then(
+                                                if (fullScreen) Modifier
+                                                else Modifier.target(Element.LOCK_NOTIFICATIONS, selected, onSelect)
+                                            ),
+                                )
+                            }
                         }
                     }
 

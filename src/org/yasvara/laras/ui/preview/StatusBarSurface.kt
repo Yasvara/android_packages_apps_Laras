@@ -27,6 +27,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +91,7 @@ import org.yasvara.laras.catalog.Prefs
 import org.yasvara.laras.catalog.SampleKind
 import org.yasvara.laras.data.PrefSnapshot
 import org.yasvara.laras.data.theme.YasThemeJson
+import org.yasvara.laras.ui.studio.kacaLiveGlass
 import org.yasvara.laras.ui.components.icon
 
 /**
@@ -298,81 +301,84 @@ fun ShadePreview(
     val qs = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "qs") }
     val blur = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "blur") }
     val qsStyle = qs.optString("style", "aosp")
-    val blurArch = blur.optString("backdrop", "stock_aosp")
-    val wordless = qs.optBoolean("wordlessTiles", true)
-    val showBright = prefs?.get(Prefs.qsBrightnessSlider) ?: true
+    var shadePane by remember { mutableStateOf(QsShadeRenderer.PANE_CONTROL_CENTER) }
 
-    val blurRadiusDp =
-        when (blurArch) {
-            "off" -> 0.dp
-            "liquid_glass_clear" -> 10.dp
-            "stock_aosp" -> 14.dp
-            "liquid_glass_regular" -> 22.dp
-            "fluent_acrylic" -> 26.dp
-            "hyper_frost" -> 28.dp
-            "prismatic_crown" -> 32.dp
-            "frosted_haze" -> 38.dp
-            else -> 16.dp
+    val backdropArchId = remember(blur) {
+        val v = blur.opt("backdrop")
+        when (v) {
+            is Number -> v.toInt().coerceIn(0, 8)
+            is String -> org.yasvara.laras.ui.studio.KacaPresetParams.idFromName(v)
+            else -> org.yasvara.laras.ui.studio.KacaPresetParams.ARCH_CRYSTAL_FROST
         }
+    }
+    val customCsv = blur.optString("custom", "")
+    val backdropParams = remember(backdropArchId, customCsv, dark) {
+        org.yasvara.laras.ui.studio.KacaPresetParams.fromId(backdropArchId, customCsv, isDark = dark)
+    }
+    val blurRadiusPx =
+        with(androidx.compose.ui.platform.LocalDensity.current) {
+            if (backdropParams.isOff) 0f else (24f * backdropParams.radiusScale).coerceIn(0f, 52f).dp.toPx()
+        }
+    val scrimAlpha =
+        if (backdropParams.isOff) 0.70f else (backdropParams.tintAlpha + 0.16f).coerceIn(0.18f, 0.62f)
 
     Box(modifier.fillMaxSize()) {
         if (fullScreen) {
-            // Crisp real wallpaper behind, smoothly GPU-blurred according to active Kaca Glass preset!
-            device.wallpaper?.let { bmp ->
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier.fillMaxSize()
-                            .then(
-                                if (blurRadiusDp > 0.dp) {
-                                    Modifier.blur(blurRadiusDp, BlurredEdgeTreatment.Rectangle)
-                                } else Modifier
-                            ),
-                )
-            }
-            val scrimAlpha =
-                when (blurArch) {
-                    "off" -> 0.86f
-                    "liquid_glass_clear" -> 0.24f
-                    "liquid_glass_regular" -> 0.34f
-                    "hyper_frost" -> 0.42f
-                    "prismatic_crown" -> 0.36f
-                    "fluent_acrylic" -> 0.48f
-                    "frosted_haze" -> 0.54f
-                    else -> 0.52f
-                }
-            val scrimTint =
-                when (blurArch) {
-                    "prismatic_crown" -> Color(0xFF1A102B)
-                    "hyper_frost" -> Color(0xFF0B1324)
-                    "fluent_acrylic" -> Color(0xFF111526)
-                    else -> Color(0xFF0A0D14)
-                }
-            Box(
-                Modifier.fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                scrimTint.copy(alpha = scrimAlpha),
-                                MaterialTheme.colorScheme.surface.copy(alpha = (scrimAlpha + 0.12f).coerceAtMost(0.92f)),
-                            )
-                        )
-                    )
+            // REAL SystemUI QS & Notification Engine Surface (HyperOS 4 / ColorOS 16 / AOSP + Live Notifications)
+            // composited over hardware RenderEffect-blurred live wallpaper!
+            QsShadeSurface(
+                pane = shadePane,
+                wallpaper = device.wallpaper,
+                blurRadiusPx = blurRadiusPx,
+                scrimAlpha = scrimAlpha,
+                modifier = Modifier.fillMaxSize(),
             )
-        }
-        Column(
-            Modifier.fillMaxSize()
-                .then(
-                    if (fullScreen) {
-                        Modifier.statusBarsPadding().padding(top = 64.dp, start = 14.dp, end = 14.dp)
-                    } else Modifier
-                )
-        ) {
-            // Only show BarStage in non-fullscreen embedded mode; in Full-Screen Studio the REAL
-            // OS status bar at the very top updates live in <16ms (zero redundant duplicate bar!).
-            if (!fullScreen) {
+            // Compact Control Center <-> Notifications pane switcher tucked right under Top Bar
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shadowElevation = 4.dp,
+                modifier =
+                    Modifier.align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 60.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val primaryLabel = if (qsStyle == "aosp") "Quick Settings" else "Control Center"
+                    listOf(
+                        QsShadeRenderer.PANE_CONTROL_CENTER to primaryLabel,
+                        QsShadeRenderer.PANE_NOTIFICATIONS to "Notifications",
+                    ).forEach { (paneId, label) ->
+                        val active = shadePane == paneId
+                        Box(
+                            modifier =
+                                Modifier.clip(CircleShape)
+                                    .background(
+                                        if (active) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable { shadePane = paneId }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color =
+                                    if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
                 BarStage(renderer, barHeight, device, STATUS_BAR_PARTS, focus, onSelect)
                 AnimatedContent(
                     targetState = focus.takeIf { renderer.available && it in SIMULATED },
@@ -389,164 +395,22 @@ fun ShadePreview(
                         else -> Box(Modifier.fillMaxWidth())
                     }
                 }
-            }
-            LiveQuickSettingsStage(
-                qsStyle = qsStyle,
-                blurArch = blurArch,
-                wordless = wordless,
-                showBrightness = showBright,
-                selected = focus == Element.QUICK_SETTINGS,
-                onClick = { onSelect(Element.QUICK_SETTINGS) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-        }
-    }
-}
-
-/** Live visual Quick Settings / Control Center preview matching the active skin & real Kaca Glass optical look. */
-@Composable
-private fun LiveQuickSettingsStage(
-    qsStyle: String,
-    blurArch: String,
-    wordless: Boolean,
-    showBrightness: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val borderBrush =
-        when {
-            selected -> Brush.linearGradient(listOf(colors.primary, colors.tertiary))
-            blurArch == "prismatic_crown" ->
-                Brush.linearGradient(listOf(Color(0xAAF472B6), Color(0xAA38BDF8), Color(0xAAA78BFA)))
-            blurArch == "liquid_glass_clear" || blurArch == "liquid_glass_regular" ->
-                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f)))
-            else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)))
-        }
-    val panelColor =
-        when (blurArch) {
-            "off" -> colors.surfaceContainerHigh
-            "liquid_glass_clear" -> Color.White.copy(alpha = 0.10f)
-            "liquid_glass_regular" -> Color.White.copy(alpha = 0.18f)
-            "hyper_frost" -> colors.surfaceContainerHigh.copy(alpha = 0.44f)
-            "prismatic_crown" -> Color(0xFF1F1633).copy(alpha = 0.42f)
-            "fluent_acrylic" -> colors.surfaceContainerHigh.copy(alpha = 0.56f)
-            "frosted_haze" -> colors.surfaceContainerHigh.copy(alpha = 0.62f)
-            else -> colors.surfaceContainerHigh.copy(alpha = 0.72f)
-        }
-    Column(
-        modifier
-            .clip(RoundedCornerShape(28.dp))
-            .background(panelColor)
-            .border(1.5.dp, borderBrush, RoundedCornerShape(28.dp))
-            .selectable(selected, onClick = onClick, role = Role.Button)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        when (qsStyle) {
-            "hyperos4" -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LiveQsBigTile("Wi-Fi", Icons.Rounded.Wifi, colors.primary, colors.onPrimary, Modifier.weight(1f), 20.dp)
-                    LiveQsBigTile("5G Data", Icons.Rounded.SignalCellular4Bar, Color(0xFF22C55E), Color.White, Modifier.weight(1f), 20.dp)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(
-                        Triple(Icons.Rounded.Bluetooth, "BT", true),
-                        Triple(Icons.Rounded.FlashlightOn, "Torch", false),
-                        Triple(Icons.Rounded.DoNotDisturbOn, "DND", false),
-                        Triple(Icons.Rounded.ScreenRotation, "Rotate", true),
-                    ).forEach { (ic, lbl, on) ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(
-                                Modifier.size(52.dp)
-                                    .clip(CircleShape)
-                                    .background(if (on) colors.secondaryContainer else Color.White.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(ic, null, Modifier.size(22.dp), tint = if (on) colors.onSecondaryContainer else Color.White)
-                            }
-                            if (!wordless) Text(lbl, fontSize = 10.sp, color = Color.White.copy(alpha = 0.8f))
-                        }
-                    }
-                }
-            }
-            "coloros" -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LiveQsBigTile("Wi-Fi", Icons.Rounded.Wifi, colors.primary, colors.onPrimary, Modifier.weight(1.2f), 16.dp)
-                    LiveQsBigTile("5G", Icons.Rounded.SignalCellular4Bar, colors.tertiary, colors.onTertiary, Modifier.weight(1f), 16.dp)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(Icons.Rounded.Bluetooth, Icons.Rounded.FlashlightOn, Icons.Rounded.Flight, Icons.Rounded.DoNotDisturbOn).forEachIndexed { i, ic ->
-                        Box(
-                            Modifier.weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (i == 0) colors.secondaryContainer else Color.White.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(ic, null, Modifier.size(20.dp), tint = if (i == 0) colors.onSecondaryContainer else Color.White)
-                        }
-                    }
-                }
-            }
-            else -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LiveQsBigTile("Internet", Icons.Rounded.Wifi, colors.primary, colors.onPrimary, Modifier.weight(1f), 99.dp)
-                    LiveQsBigTile("Bluetooth", Icons.Rounded.Bluetooth, colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1f), 99.dp)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LiveQsBigTile("Flashlight", Icons.Rounded.FlashlightOn, Color.White.copy(alpha = 0.14f), Color.White, Modifier.weight(1f), 99.dp)
-                    LiveQsBigTile("Do Not Disturb", Icons.Rounded.DoNotDisturbOn, Color.White.copy(alpha = 0.14f), Color.White, Modifier.weight(1f), 99.dp)
-                }
-            }
-        }
-        if (showBrightness) {
-            Box(
-                Modifier.fillMaxWidth()
-                    .height(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.CenterStart,
-            ) {
                 Box(
-                    Modifier.fillMaxWidth(0.72f)
-                        .height(34.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary),
-                    contentAlignment = Alignment.CenterEnd,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .weight(1f)
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(24.dp))
                 ) {
-                    Icon(
-                        Icons.Rounded.Brightness6,
-                        null,
-                        Modifier.padding(end = 10.dp).size(18.dp),
-                        tint = colors.onPrimary,
+                    QsShadeSurface(
+                        pane = shadePane,
+                        wallpaper = device.wallpaper,
+                        blurRadiusPx = blurRadiusPx,
+                        scrimAlpha = scrimAlpha,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LiveQsBigTile(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    bg: Color,
-    fg: Color,
-    modifier: Modifier,
-    radius: androidx.compose.ui.unit.Dp,
-) {
-    Row(
-        modifier
-            .height(54.dp)
-            .clip(RoundedCornerShape(radius))
-            .background(bg)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = fg)
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
     }
 }
