@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Info
@@ -93,8 +96,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import org.yasvara.laras.R
 import org.yasvara.laras.data.padat.AppPolicyEntry
+import org.yasvara.laras.data.padat.BatchQueueState
+import org.yasvara.laras.data.padat.BatchRunningPolicy
 import org.yasvara.laras.data.padat.PadatAlgo
 import org.yasvara.laras.data.padat.PadatAppItem
+import org.yasvara.laras.data.padat.PadatJobStatus
 import org.yasvara.laras.data.padat.PadatPreset
 import org.yasvara.laras.data.padat.PadatScanResult
 import org.yasvara.laras.data.padat.PadatScopes
@@ -116,6 +122,7 @@ import kotlin.math.roundToInt
 private enum class PadatFilter(val label: Int) {
     ALL(R.string.padat_filter_all),
     COMPRESSED(R.string.padat_filter_compressed),
+    DRIFT(R.string.padat_filter_drift),
     LARGE(R.string.padat_filter_large),
     RUNNING(R.string.padat_filter_running),
 }
@@ -185,6 +192,17 @@ fun PadatScreen(
     var sort by rememberSaveable { mutableStateOf(PadatSort.LARGEST) }
     var selectedPkg by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingJumpPkg by remember { mutableStateOf<String?>(null) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedPackages by remember { mutableStateOf(emptySet<String>()) }
+    var showBatchSheet by remember { mutableStateOf(false) }
+
+    fun togglePackageSelection(pkg: String) {
+        selectedPackages = if (pkg in selectedPackages) {
+            selectedPackages - pkg
+        } else {
+            selectedPackages + pkg
+        }
+    }
 
     LaunchedEffect(focus, ui.apps) {
         if (!focus.isNullOrEmpty() && selectedPkg == null && ui.apps.any { it.packageName == focus }) {
@@ -198,6 +216,7 @@ fun PadatScreen(
                 val matchesFilter = when (filter) {
                     PadatFilter.ALL -> true
                     PadatFilter.COMPRESSED -> app.compressedFiles > 0 || app.savedBytes > 0
+                    PadatFilter.DRIFT -> app.hasProfileDrift
                     PadatFilter.LARGE -> app.logicalBytes >= 200L * 1024L * 1024L
                     PadatFilter.RUNNING -> app.isRunning
                 }
@@ -227,20 +246,49 @@ fun PadatScreen(
         }
     }
 
-    // Track whether the active app's inline card is currently visible in the viewport.
-    val isActiveRowVisible by remember(ui.activePackage) {
+    // Track whether any active app's inline card is currently visible in the viewport.
+    val isActiveRowVisible by remember(ui.activePackages) {
         derivedStateOf {
-            val pkg = ui.activePackage ?: return@derivedStateOf true
-            listState.layoutInfo.visibleItemsInfo.any { it.key == pkg }
+            val active = ui.activePackages
+            if (active.isEmpty()) return@derivedStateOf true
+            listState.layoutInfo.visibleItemsInfo.any { it.key in active }
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         Page(
-            title = stringResource(R.string.padat_title),
-            onBack = onBack,
+            title = if (selectionMode) {
+                stringResource(R.string.padat_selected_count, selectedPackages.size)
+            } else {
+                stringResource(R.string.padat_title)
+            },
+            onBack = {
+                if (selectionMode) {
+                    selectionMode = false
+                    selectedPackages = emptySet()
+                } else {
+                    onBack()
+                }
+            },
             listState = listState,
             actions = {
+                if (ui.available) {
+                    IconButton(
+                        onClick = {
+                            if (selectionMode) {
+                                selectionMode = false
+                                selectedPackages = emptySet()
+                            } else {
+                                selectionMode = true
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = if (selectionMode) Icons.Rounded.Close else Icons.Rounded.Checklist,
+                            contentDescription = stringResource(R.string.padat_select_multiple),
+                        )
+                    }
+                }
                 IconButton(onClick = viewModel::refresh, enabled = !ui.refreshing) {
                     Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.padat_refresh))
                 }
@@ -374,7 +422,20 @@ fun PadatScreen(
             }
             }
 
-            // 2. Sticky Search + filter/sort bar
+            // 1b. Live batch queue summary banner when multiple apps are queued in system_server
+            val activeQueue = ui.queue
+            if (activeQueue != null && activeQueue.running && activeQueue.total > 1) {
+                item(key = "batch_banner") {
+                    BatchQueueBanner(
+                        queue = activeQueue,
+                        paused = ui.paused,
+                        onTogglePause = viewModel::togglePause,
+                        onCancelQueue = viewModel::cancelQueue,
+                    )
+                }
+            }
+
+            // 2. Sticky Search + filter/sort bar (+ multi-select quick actions when selecting)
             larasStickyControls(key = "padat_sticky_controls") {
                 Column(Modifier.fillMaxWidth()) {
                     LarasSearchBar(
@@ -388,10 +449,15 @@ fun PadatScreen(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                     ) {
                         PadatFilter.entries.forEach { f ->
+                            val chipText = if (f == PadatFilter.DRIFT && ui.driftCount > 0) {
+                                "${stringResource(f.label)} (${ui.driftCount})"
+                            } else {
+                                stringResource(f.label)
+                            }
                             FilterChip(
                                 selected = filter == f,
                                 onClick = { filter = f },
-                                label = { Text(stringResource(f.label)) },
+                                label = { Text(chipText) },
                             )
                         }
                         PadatSort.entries.forEach { s ->
@@ -400,6 +466,53 @@ fun PadatScreen(
                                 onClick = { sort = s },
                                 label = { Text("⇅ ${stringResource(s.label)}") },
                             )
+                        }
+                    }
+                    AnimatedVisibility(visible = selectionMode) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            FilterChip(
+                                selected = shown.isNotEmpty() && shown.all { it.packageName in selectedPackages },
+                                onClick = {
+                                    selectedPackages = selectedPackages + shown.map { it.packageName }
+                                },
+                                label = { Text(stringResource(R.string.padat_select_all)) },
+                            )
+                            if (ui.driftCount > 0) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        selectedPackages = ui.apps
+                                            .filter { it.hasProfileDrift }
+                                            .map { it.packageName }
+                                            .toSet()
+                                    },
+                                    label = {
+                                        Text("${stringResource(R.string.padat_select_drift)} (${ui.driftCount})")
+                                    },
+                                )
+                            }
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    selectedPackages = shown
+                                        .filter { it.compressedFiles == 0L && it.policy == null }
+                                        .map { it.packageName }
+                                        .toSet()
+                                },
+                                label = { Text(stringResource(R.string.padat_select_uncompressed)) },
+                            )
+                            if (selectedPackages.isNotEmpty()) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { selectedPackages = emptySet() },
+                                    label = { Text(stringResource(R.string.padat_select_clear)) },
+                                )
+                            }
                         }
                     }
                     AnimatedVisibility(visible = ui.refreshing && ui.apps.isNotEmpty()) {
@@ -427,36 +540,51 @@ fun PadatScreen(
             } else {
                 items(shown.size, key = { shown[it].packageName }) { idx ->
                     val app = shown[idx]
-                    val isActive = ui.activePackage == app.packageName
+                    val isActive = ui.isPackageActive(app.packageName)
+                    val isSelected = app.packageName in selectedPackages
                     PadatAppRow(
                         app = app,
                         autoTier1 = ui.policy.autoTier1,
+                        selectionMode = selectionMode,
+                        selected = isSelected,
+                        queuedPos = ui.queuedPositionFor(app.packageName),
                         isActive = isActive,
                         refreshing = ui.refreshing,
-                        activeAction = if (isActive) ui.activeAction else null,
-                        liveProgress = ui.liveStatusFor(app.packageName),
+                        activeAction = if (isActive) ui.activeActionFor(app.packageName) else null,
+                        liveProgress = ui.liveJobFor(app.packageName),
                         paused = ui.paused,
                         recentResult = ui.recentResults[app.packageName],
                         shape = groupedShape(idx, shown.size),
-                        onClick = { selectedPkg = app.packageName },
+                        onClick = {
+                            if (selectionMode) {
+                                togglePackageSelection(app.packageName)
+                            } else {
+                                selectedPkg = app.packageName
+                            }
+                        },
+                        onLongClick = {
+                            if (!selectionMode) {
+                                selectionMode = true
+                            }
+                            togglePackageSelection(app.packageName)
+                        },
                         onTogglePause = viewModel::togglePause,
-                        onCancel = viewModel::cancelJob,
+                        onCancel = { viewModel.cancelPackage(app.packageName) },
                         onDismissResult = { viewModel.dismissResult(app.packageName) },
                     )
                 }
-                // Extra bottom breathing room when floating off-screen pill could appear
-                if (ui.activePackage != null) {
+                // Extra bottom breathing room when floating off-screen pill or batch bar could appear
+                if (ui.activePackages.isNotEmpty() || selectionMode) {
                     item(key = "bottom_spacer") {
-                        Spacer(Modifier.height(76.dp))
+                        Spacer(Modifier.height(88.dp))
                     }
                 }
             }
         }
 
-        // 3. Contextual floating mini-pill ONLY when the active app row is scrolled off-screen
-        val activePkg = ui.activePackage
+        // 3a. Multi-select floating bottom action bar
         AnimatedVisibility(
-            visible = activePkg != null && !isActiveRowVisible,
+            visible = selectionMode && selectedPackages.isNotEmpty(),
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier
@@ -464,34 +592,90 @@ fun PadatScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            if (activePkg != null) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.padat_selected_count, selectedPackages.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.padat_batch_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Button(
+                        onClick = { showBatchSheet = true },
+                    ) {
+                        Text(stringResource(R.string.padat_batch_configure))
+                    }
+                }
+            }
+        }
+
+        // 3b. Contextual floating mini-pill ONLY when active app rows are scrolled off-screen (and not selecting)
+        val activePkgs = ui.activePackages
+        val firstActivePkg = activePkgs.firstOrNull()
+        AnimatedVisibility(
+            visible = !selectionMode && firstActivePkg != null && !isActiveRowVisible,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            if (firstActivePkg != null) {
+                val firstLabel = ui.apps.firstOrNull { it.packageName == firstActivePkg }?.label
+                    ?: ui.activeLabel
+                    ?: firstActivePkg
+                val pillLabel = if (activePkgs.size > 1) {
+                    "${activePkgs.size} parallel · $firstLabel"
+                } else {
+                    firstLabel
+                }
                 OffscreenActiveJobPill(
-                    label = ui.activeLabel ?: activePkg,
-                    status = ui.liveStatusFor(activePkg),
+                    label = pillLabel,
+                    status = ui.liveJobFor(firstActivePkg),
                     paused = ui.paused,
                     onJumpToApp = {
-                        val idx = shown.indexOfFirst { it.packageName == activePkg }
+                        val idx = shown.indexOfFirst { it.packageName == firstActivePkg }
                         if (idx >= 0) {
                             scope.launch { listState.animateScrollToItem(2 + idx) }
                         } else {
                             // Clear active search/filter so the working app becomes visible, then scroll to it.
                             filter = PadatFilter.ALL
                             query = ""
-                            pendingJumpPkg = activePkg
+                            pendingJumpPkg = firstActivePkg
                         }
                     },
                     onTogglePause = viewModel::togglePause,
-                    onCancel = viewModel::cancelJob,
+                    onCancel = viewModel::cancelQueue,
                 )
             }
         }
     }
 
-    // Per-app bottom sheet with full 6-bucket size breakdown + live progress when tapping the active app
+    // Per-app bottom sheet with full 6-bucket size breakdown + live progress + instant parallel/queue apply
     val selectedApp = ui.apps.firstOrNull { it.packageName == selectedPkg }
     if (selectedApp != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val isThisAppActive = ui.activePackage == selectedApp.packageName
+        val isThisAppActive = ui.isPackageActive(selectedApp.packageName)
+        val thisQueuedPos = ui.queuedPositionFor(selectedApp.packageName)
         ModalBottomSheet(
             onDismissRequest = { selectedPkg = null },
             sheetState = sheetState,
@@ -499,16 +683,17 @@ fun PadatScreen(
             PadatAppSheet(
                 app = selectedApp,
                 autoTier1 = ui.policy.autoTier1,
-                busy = ui.activePackage != null,
+                activeCount = ui.activePackages.size,
+                maxParallel = ui.maxParallel,
                 isThisAppActive = isThisAppActive,
-                activeOtherLabel = if (!isThisAppActive) ui.activeLabel else null,
-                activeAction = if (isThisAppActive) ui.activeAction else null,
-                liveProgress = ui.liveStatusFor(selectedApp.packageName),
+                queuedPos = thisQueuedPos,
+                activeAction = if (isThisAppActive) ui.activeActionFor(selectedApp.packageName) else null,
+                liveProgress = ui.liveJobFor(selectedApp.packageName),
                 paused = ui.paused,
                 scanning = ui.scanningPkg == selectedApp.packageName,
                 scanResult = ui.scanResults[selectedApp.packageName],
                 onTogglePause = viewModel::togglePause,
-                onCancel = viewModel::cancelJob,
+                onCancel = { viewModel.cancelPackage(selectedApp.packageName) },
                 onScan = { entry -> viewModel.scanApp(selectedApp.packageName, entry) },
                 onApply = { entry ->
                     selectedPkg = null
@@ -517,6 +702,33 @@ fun PadatScreen(
                 onDecompress = { entry ->
                     selectedPkg = null
                     viewModel.startDecompress(selectedApp, entry)
+                },
+            )
+        }
+    }
+
+    // Batch configuration bottom sheet for multi-selected apps
+    if (showBatchSheet && selectedPackages.isNotEmpty()) {
+        val batchApps = ui.apps.filter { it.packageName in selectedPackages }
+        val batchSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showBatchSheet = false },
+            sheetState = batchSheetState,
+        ) {
+            PadatBatchSheet(
+                apps = batchApps,
+                onEnqueue = { entry, useSavedPolicy, keepAppScopes, decompress, runningPolicy ->
+                    showBatchSheet = false
+                    selectionMode = false
+                    selectedPackages = emptySet()
+                    viewModel.enqueueBatch(
+                        selectedApps = batchApps,
+                        entry = entry,
+                        useSavedPolicy = useSavedPolicy,
+                        keepAppScopes = keepAppScopes,
+                        decompress = decompress,
+                        runningPolicy = runningPolicy,
+                    )
                 },
             )
         }
@@ -555,7 +767,7 @@ fun PadatScreen(
  */
 @Composable
 private fun InlineProgressPanel(
-    status: PadatStatus?,
+    status: PadatJobStatus?,
     paused: Boolean,
     onTogglePause: () -> Unit,
     onCancel: () -> Unit,
@@ -740,7 +952,7 @@ private fun InlineProgressPanel(
 @Composable
 private fun OffscreenActiveJobPill(
     label: String,
-    status: PadatStatus?,
+    status: PadatJobStatus?,
     paused: Boolean,
     onJumpToApp: () -> Unit,
     onTogglePause: () -> Unit,
@@ -825,18 +1037,23 @@ private fun OffscreenActiveJobPill(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PadatAppRow(
     app: PadatAppItem,
     autoTier1: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
+    queuedPos: Int?,
     isActive: Boolean,
     refreshing: Boolean,
     activeAction: String?,
-    liveProgress: PadatStatus?,
+    liveProgress: PadatJobStatus?,
     paused: Boolean,
     recentResult: PadatAppResult?,
     shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onTogglePause: () -> Unit,
     onCancel: () -> Unit,
     onDismissResult: () -> Unit,
@@ -849,22 +1066,22 @@ private fun PadatAppRow(
     val modeLabel = formatPresetBadge(app.resolvedAppliedEntry(), autoTier1)
 
     val containerColor by animateColorAsState(
-        targetValue = if (isActive) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+        targetValue = when {
+            isActive -> MaterialTheme.colorScheme.secondaryContainer
+            selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
         },
         animationSpec = tween(durationMillis = 220),
         label = "padat_row_bg",
     )
-    val borderStroke = if (isActive) {
-        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-    } else {
-        null
+    val borderStroke = when {
+        isActive -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        selected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+        else -> null
     }
 
     val hasWork = liveProgress != null && (liveProgress.totalBytes > 0L || liveProgress.totalFiles > 0L)
-    val isDecompressing = (liveProgress?.activeAction ?: activeAction) == "decompress"
+    val isDecompressing = (liveProgress?.action ?: activeAction) == "decompress"
 
     val activeShape = if (isActive) RoundedCornerShape(20.dp) else shape
 
@@ -881,7 +1098,7 @@ private fun PadatAppRow(
             .fillMaxWidth()
             .padding(vertical = if (isActive) 4.dp else 1.dp)
             .clip(activeShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
@@ -891,6 +1108,14 @@ private fun PadatAppRow(
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selectionMode) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onClick() },
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 AppIcon(app.packageName, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -913,6 +1138,20 @@ private fun PadatAppRow(
                                     text = stringResource(R.string.padat_badge_running),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        if (app.hasProfileDrift && !isActive && queuedPos == null) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.padat_drift_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
@@ -998,6 +1237,19 @@ private fun PadatAppRow(
                                 )
                             }
                         }
+                    }
+                } else if (queuedPos != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.padat_batch_queued_badge, queuedPos),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
                     }
                 } else {
                     Surface(
@@ -1091,11 +1343,12 @@ private fun PadatAppRow(
 private fun PadatAppSheet(
     app: PadatAppItem,
     autoTier1: Boolean,
-    busy: Boolean,
+    activeCount: Int,
+    maxParallel: Int,
     isThisAppActive: Boolean,
-    activeOtherLabel: String?,
+    queuedPos: Int?,
     activeAction: String?,
-    liveProgress: PadatStatus?,
+    liveProgress: PadatJobStatus?,
     paused: Boolean,
     scanning: Boolean,
     scanResult: PadatScanResult?,
@@ -1181,7 +1434,7 @@ private fun PadatAppSheet(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    val isDecomp = (liveProgress?.activeAction ?: activeAction) == "decompress"
+                    val isDecomp = (liveProgress?.action ?: activeAction) == "decompress"
                     val modeLabel = formatPresetBadge(app.resolvedAppliedEntry(), autoTier1)
                     Text(
                         text = if (isDecomp) {
@@ -1219,7 +1472,8 @@ private fun PadatAppSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )
-                val activeAlgoLabel = scanResult?.detectedProfile?.shortLabel() ?: app.activeProfileLabel()
+                val detProfile = scanResult?.detectedProfile ?: app.detectedProfile
+                val activeAlgoLabel = detProfile?.shortLabel() ?: app.activeProfileLabel()
                 if (activeAlgoLabel != null) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -1239,10 +1493,10 @@ private fun PadatAppSheet(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = stringResource(
-                                    if (app.detectedProfile != null || scanResult?.detectedProfile != null) {
-                                        R.string.padat_active_algo_ondisk
-                                    } else {
-                                        R.string.padat_active_algo_policy
+                                    when {
+                                        detProfile != null && app.mixedProfile -> R.string.padat_mixed_ondisk
+                                        detProfile != null -> R.string.padat_active_algo_ondisk
+                                        else -> R.string.padat_active_algo_policy
                                     },
                                     activeAlgoLabel,
                                 ),
@@ -1250,6 +1504,36 @@ private fun PadatAppSheet(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
+                    }
+                }
+                if (app.hasProfileDrift && app.policy != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (detProfile != null &&
+                                (detProfile.algo != app.policy.effectiveAlgo() ||
+                                    detProfile.level != app.policy.effectiveLevel() ||
+                                    detProfile.clusterKb != app.policy.effectiveClusterKb())
+                            ) {
+                                stringResource(
+                                    R.string.padat_drift_banner,
+                                    app.policy.profileLabel(),
+                                    detProfile.shortLabel(),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.padat_drift_uncompressed_banner,
+                                    app.policy.profileLabel(),
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
                     }
                 }
                 if (scanning) {
@@ -1336,16 +1620,49 @@ private fun PadatAppSheet(
                     valueRange = algo.minLevel.toFloat()..algo.maxLevel.toFloat(),
                     steps = (algo.maxLevel - algo.minLevel - 1).coerceAtLeast(0),
                 )
+                if (algo == PadatAlgo.ZSTD) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        listOf(3, 9, 15, 19, 22).forEach { lvl ->
+                            FilterChip(
+                                selected = clamped == lvl,
+                                enabled = !isThisAppActive,
+                                onClick = { level = lvl },
+                                label = { Text("L$lvl") },
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.padat_cluster_heading), style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(16, 32, 64, 128).forEach { kb ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                listOf(16, 32, 64, 128, 256).forEach { kb ->
                     FilterChip(
                         selected = clusterKb == kb,
                         enabled = !isThisAppActive,
                         onClick = { clusterKb = kb },
                         label = { Text("${kb}K") },
+                    )
+                }
+            }
+            if (algo == PadatAlgo.ZSTD && (level >= 15 || clusterKb >= 256)) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.padat_ultra_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -1437,14 +1754,38 @@ private fun PadatAppSheet(
             val appliedScopesChanged = applied != null && preset != PadatPreset.OFF &&
                 selected.scopes != applied.scopes
 
-            if (busy && !activeOtherLabel.isNullOrEmpty()) {
+            if (queuedPos != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.padat_batch_queued_badge, queuedPos),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onCancel) {
+                        Text(
+                            text = stringResource(R.string.padat_job_cancel),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            } else if (activeCount > 0) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.padat_job_busy_other, activeOtherLabel),
+                    text = if (activeCount < maxParallel) {
+                        stringResource(R.string.padat_parallel_slot_hint, activeCount)
+                    } else {
+                        stringResource(R.string.padat_parallel_full_hint, activeCount)
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-            } else if (appliedAlgoChanged && applied != null) {
+            }
+            if (appliedAlgoChanged && applied != null) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -1480,7 +1821,7 @@ private fun PadatAppSheet(
                 if (preset != PadatPreset.OFF) {
                     FilledTonalButton(
                         onClick = { onScan(selected) },
-                        enabled = !scanning && !busy,
+                        enabled = !scanning,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.padat_action_scan))
@@ -1488,11 +1829,12 @@ private fun PadatAppSheet(
                 }
                 val primaryLabelRes = when {
                     preset == PadatPreset.OFF -> R.string.padat_action_decompress
+                    activeCount >= maxParallel -> R.string.padat_action_queue
                     applied == null -> R.string.padat_action_compress
-                    appliedAlgoChanged || appliedScopesChanged -> R.string.padat_action_recompress
+                    appliedAlgoChanged || appliedScopesChanged || app.hasProfileDrift -> R.string.padat_action_recompress
                     else -> R.string.padat_action_sync
                 }
-                val primaryEnabled = !busy && when (preset) {
+                val primaryEnabled = queuedPos == null && when (preset) {
                     PadatPreset.OFF -> app.compressedFiles > 0L || applied != null
                     else -> selected.scopes.toMask() != 0
                 }
@@ -1508,7 +1850,7 @@ private fun PadatAppSheet(
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { onDecompress(selected) },
-                    enabled = !busy,
+                    enabled = queuedPos == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.padat_action_decompress_all))
@@ -1547,5 +1889,356 @@ private fun ScopeCheckRow(
             style = MaterialTheme.typography.labelMedium,
             color = if (sizeText == "0 B") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
+    }
+}
+
+@Composable
+private fun BatchQueueBanner(
+    queue: BatchQueueState,
+    paused: Boolean,
+    onTogglePause: () -> Unit,
+    onCancelQueue: () -> Unit,
+) {
+    val completed = queue.completedCount.coerceAtMost(queue.total)
+    val frac = if (queue.total > 0) completed.toFloat() / queue.total.toFloat() else 0f
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (queue.activeCount > 1) {
+                            stringResource(
+                                R.string.padat_batch_parallel_title,
+                                queue.activeCount,
+                                completed,
+                                queue.total,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.padat_batch_progress_title,
+                                (completed + 1).coerceAtMost(queue.total),
+                                queue.total,
+                            )
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = queue.activeLabel.ifEmpty { queue.activePackage }.ifEmpty {
+                            stringResource(R.string.padat_job_preparing)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onTogglePause, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        contentDescription = stringResource(
+                            if (paused) R.string.padat_job_resume else R.string.padat_job_pause,
+                        ),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                TextButton(onClick = onCancelQueue) {
+                    Text(
+                        text = stringResource(R.string.padat_batch_cancel_all),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { frac },
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${queue.done} done · ${queue.queued} queued · ${queue.skipped} skipped" +
+                    if (queue.errors > 0) " · ${queue.errors} err" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PadatBatchSheet(
+    apps: List<PadatAppItem>,
+    onEnqueue: (
+        entry: AppPolicyEntry?,
+        useSavedPolicy: Boolean,
+        keepAppScopes: Boolean,
+        decompress: Boolean,
+        runningPolicy: BatchRunningPolicy,
+    ) -> Unit,
+) {
+    val hasAnySaved = remember(apps) {
+        apps.any { it.policy != null && it.policy.preset != PadatPreset.OFF }
+    }
+    var useSavedPolicy by remember { mutableStateOf(false) }
+    var preset by remember { mutableStateOf(PadatPreset.CUSTOM) }
+    var algo by remember { mutableStateOf(PadatAlgo.ZSTD) }
+    var level by remember { mutableIntStateOf(9) }
+    var clusterKb by remember { mutableIntStateOf(128) }
+    var apkLib by remember { mutableStateOf(true) }
+    var artOat by remember { mutableStateOf(true) }
+    var extData by remember { mutableStateOf(false) }
+    var obb by remember { mutableStateOf(false) }
+    var internalFiles by remember { mutableStateOf(true) }
+    var keepAppScopes by remember { mutableStateOf(true) }
+    var runningPolicy by remember { mutableStateOf(BatchRunningPolicy.SKIP) }
+
+    fun currentBatchEntry(): AppPolicyEntry = AppPolicyEntry(
+        preset = preset,
+        algo = algo,
+        level = algo.clampLevel(level),
+        clusterKb = clusterKb,
+        scopes = PadatScopes(apkLib, artOat, extData, obb, internalFiles),
+    ).normalized()
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.padat_batch_sheet_title, apps.size),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            text = stringResource(R.string.padat_batch_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (hasAnySaved) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !useSavedPolicy,
+                    onClick = { useSavedPolicy = false },
+                    label = { Text(stringResource(R.string.padat_batch_mode_same)) },
+                )
+                FilterChip(
+                    selected = useSavedPolicy,
+                    onClick = { useSavedPolicy = true },
+                    label = { Text(stringResource(R.string.padat_batch_mode_saved)) },
+                )
+            }
+        }
+
+        if (!useSavedPolicy) {
+            Spacer(Modifier.height(14.dp))
+            Text(stringResource(R.string.padat_preset_heading), style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                PadatPreset.entries.forEach { p ->
+                    val title = when (p) {
+                        PadatPreset.OFF -> "Off"
+                        PadatPreset.FAST -> "Fast LZ4"
+                        PadatPreset.BALANCED -> "Balanced"
+                        PadatPreset.MAX -> "Max ZSTD"
+                        PadatPreset.CUSTOM -> "Custom"
+                    }
+                    FilterChip(
+                        selected = preset == p,
+                        onClick = {
+                            preset = p
+                            if (p != PadatPreset.CUSTOM && p != PadatPreset.OFF) {
+                                val nextAlgo = PadatAlgo.fromId(p.algo)
+                                algo = nextAlgo
+                                level = if (nextAlgo.hasLevel) nextAlgo.clampLevel(p.level) else nextAlgo.defaultLevel
+                                clusterKb = p.clusterKb
+                            }
+                        },
+                        label = { Text(title) },
+                    )
+                }
+            }
+
+            if (preset == PadatPreset.CUSTOM) {
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.padat_algo_heading), style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PadatAlgo.entries.forEach { a ->
+                        FilterChip(
+                            selected = algo == a,
+                            onClick = {
+                                algo = a
+                                if (a.hasLevel && (level < a.minLevel || level > a.maxLevel)) {
+                                    level = a.defaultLevel
+                                }
+                            },
+                            label = { Text(a.label) },
+                        )
+                    }
+                }
+                if (algo.hasLevel) {
+                    val clamped = algo.clampLevel(level)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.padat_level_label, clamped),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Slider(
+                        value = clamped.toFloat(),
+                        onValueChange = { level = algo.clampLevel(it.roundToInt()) },
+                        valueRange = algo.minLevel.toFloat()..algo.maxLevel.toFloat(),
+                        steps = (algo.maxLevel - algo.minLevel - 1).coerceAtLeast(0),
+                    )
+                    if (algo == PadatAlgo.ZSTD) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            listOf(3, 9, 15, 19, 22).forEach { lvl ->
+                                FilterChip(
+                                    selected = clamped == lvl,
+                                    onClick = { level = lvl },
+                                    label = { Text("L$lvl") },
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.padat_cluster_heading), style = MaterialTheme.typography.labelLarge)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(16, 32, 64, 128, 256).forEach { kb ->
+                        FilterChip(
+                            selected = clusterKb == kb,
+                            onClick = { clusterKb = kb },
+                            label = { Text("${kb}K") },
+                        )
+                    }
+                }
+                if (algo == PadatAlgo.ZSTD && (level >= 15 || clusterKb >= 256)) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.padat_ultra_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            if (preset != PadatPreset.OFF) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.padat_scopes_heading), style = MaterialTheme.typography.labelLarge)
+                ScopeCheckRow(
+                    label = stringResource(R.string.padat_scope_apk),
+                    sizeText = "",
+                    checked = apkLib,
+                    enabled = true,
+                ) { apkLib = it }
+                ScopeCheckRow(
+                    label = stringResource(R.string.padat_scope_art),
+                    sizeText = "",
+                    checked = artOat,
+                    enabled = true,
+                ) { artOat = it }
+                ScopeCheckRow(
+                    label = stringResource(R.string.padat_scope_ext),
+                    sizeText = "",
+                    checked = extData,
+                    enabled = true,
+                ) { extData = it }
+                ScopeCheckRow(
+                    label = stringResource(R.string.padat_scope_obb),
+                    sizeText = "",
+                    checked = obb,
+                    enabled = true,
+                ) { obb = it }
+                ScopeCheckRow(
+                    label = stringResource(R.string.padat_scope_internal),
+                    sizeText = "",
+                    checked = internalFiles,
+                    enabled = true,
+                ) { internalFiles = it }
+                if (hasAnySaved) {
+                    ScopeCheckRow(
+                        label = stringResource(R.string.padat_batch_keep_scopes),
+                        sizeText = "",
+                        checked = keepAppScopes,
+                        enabled = true,
+                    ) { keepAppScopes = it }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(R.string.padat_batch_running_heading), style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            listOf(
+                BatchRunningPolicy.SKIP to R.string.padat_batch_running_skip,
+                BatchRunningPolicy.FORCE_STOP to R.string.padat_batch_running_force_stop,
+                BatchRunningPolicy.CONTINUE to R.string.padat_batch_running_continue,
+            ).forEach { (pol, labelRes) ->
+                FilterChip(
+                    selected = runningPolicy == pol,
+                    onClick = { runningPolicy = pol },
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        val entry = currentBatchEntry()
+        val canStart = useSavedPolicy || preset == PadatPreset.OFF || entry.scopes.toMask() != 0
+        Button(
+            onClick = {
+                onEnqueue(
+                    if (useSavedPolicy) null else entry,
+                    useSavedPolicy,
+                    keepAppScopes,
+                    !useSavedPolicy && preset == PadatPreset.OFF,
+                    runningPolicy,
+                )
+            },
+            enabled = canStart,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = if (!useSavedPolicy && preset == PadatPreset.OFF) {
+                    "${stringResource(R.string.padat_action_decompress)} (${apps.size})"
+                } else {
+                    stringResource(R.string.padat_batch_start, apps.size)
+                },
+            )
+        }
     }
 }

@@ -38,7 +38,7 @@ enum class PadatAlgo(
 ) {
     LZ4(0, "lz4", "LZ4", false, 0, 0, 0),
     LZ4HC(1, "lz4hc", "LZ4HC", true, 3, 12, 6),
-    ZSTD(2, "zstd", "ZSTD", true, 1, 9, 3);
+    ZSTD(2, "zstd", "ZSTD", true, 1, 22, 3);
 
     fun clampLevel(level: Int): Int = if (!hasLevel) 0 else level.coerceIn(minLevel, maxLevel)
 
@@ -190,21 +190,10 @@ data class PadatPolicy(
     }
 }
 
-data class PadatStatus(
-    val kernelCompression: Boolean,
-    val userdataCompression: Boolean,
-    val compressAutoReserve: Boolean,
-    val comprWrittenBlocks: Long,
-    val comprSavedBlocks: Long,
-    val comprAutoReserved: Long,
-    val comprNewInodes: Long,
-    val compressPercent: Int,
-    val batteryTempMc: Int,
-    val busy: Boolean,
-    val paused: Boolean,
+data class PadatJobStatus(
+    val packageName: String,
+    val action: String,
     val pauseReason: String,
-    val activePackage: String,
-    val activeAction: String,
     val totalFiles: Long,
     val doneFiles: Long,
     val compressedFiles: Long,
@@ -232,6 +221,74 @@ data class PadatStatus(
         }
 }
 
+data class PadatStatus(
+    val kernelCompression: Boolean,
+    val userdataCompression: Boolean,
+    val compressAutoReserve: Boolean,
+    val comprWrittenBlocks: Long,
+    val comprSavedBlocks: Long,
+    val comprAutoReserved: Long,
+    val comprNewInodes: Long,
+    val compressPercent: Int,
+    val batteryTempMc: Int,
+    val busy: Boolean,
+    val paused: Boolean,
+    val pauseReason: String,
+    val activePackage: String,
+    val activeAction: String,
+    val totalFiles: Long,
+    val doneFiles: Long,
+    val compressedFiles: Long,
+    val skippedFiles: Long,
+    val errorFiles: Long,
+    val totalBytes: Long,
+    val doneBytes: Long,
+    val savedBytes: Long,
+    val elapsedMs: Long,
+    val speedBps: Long,
+    val currentFile: String,
+    val activeJobCount: Int = 0,
+    val maxConcurrentJobs: Int = 3,
+    val activeJobs: List<PadatJobStatus> = emptyList(),
+) {
+    val progressFraction: Float
+        get() = when {
+            totalBytes > 0L -> (doneBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+            totalFiles > 0L -> (doneFiles.toDouble() / totalFiles.toDouble()).toFloat().coerceIn(0f, 1f)
+            else -> 0f
+        }
+
+    val etaSeconds: Long
+        get() = if (speedBps > 0L && totalBytes > doneBytes) {
+            (totalBytes - doneBytes) / speedBps
+        } else {
+            -1L
+        }
+
+    fun jobFor(pkg: String): PadatJobStatus? {
+        activeJobs.firstOrNull { it.packageName == pkg }?.let { return it }
+        if (activePackage == pkg && busy) {
+            return PadatJobStatus(
+                packageName = activePackage,
+                action = activeAction,
+                pauseReason = pauseReason,
+                totalFiles = totalFiles,
+                doneFiles = doneFiles,
+                compressedFiles = compressedFiles,
+                skippedFiles = skippedFiles,
+                errorFiles = errorFiles,
+                totalBytes = totalBytes,
+                doneBytes = doneBytes,
+                savedBytes = savedBytes,
+                elapsedMs = elapsedMs,
+                speedBps = speedBps,
+                currentFile = currentFile,
+            )
+        }
+        return null
+    }
+}
+
 data class PadatAppItem(
     val packageName: String,
     val label: String,
@@ -242,49 +299,116 @@ data class PadatAppItem(
     val compressedFiles: Long,
     val totalFiles: Long,
     val detectedProfile: DetectedProfile?,
+    val mixedProfile: Boolean = false,
     val breakdown: PackageBreakdown,
     val policy: AppPolicyEntry?,
 ) {
     /**
-     * Resolves the last-used compression config for this app:
-     * prefers verified on-disk F2FS inode metadata (matching saved policy when identical,
-     * and reflecting the true on-disk algorithm even after CLI runs), falling back to saved policy.
+     * Resolves the authoritative compression config for this app:
+     * ALWAYS honors saved `policy.json` when present (so a single stray LZ4 file or an app
+     * update never overwrites the user's chosen ZSTD profile in the UI), falling back to on-disk
+     * F2FS metadata only for unmanaged apps without a saved policy entry.
      */
     fun resolvedAppliedEntry(): AppPolicyEntry? {
         val pol = policy?.takeIf { it.preset != PadatPreset.OFF }?.normalized()
-        val det = detectedProfile
-        if (det != null) {
-            if (pol != null &&
-                pol.algo == det.algo &&
-                pol.level == det.level &&
-                pol.clusterKb == det.clusterKb
-            ) {
-                return pol
-            }
-            val inferredScopes = pol?.scopes ?: PadatScopes(
-                apkLib = breakdown.apkLib.compressedFiles > 0L ||
-                    (breakdown.externalData.compressedFiles == 0L &&
-                        breakdown.obb.compressedFiles == 0L &&
-                        breakdown.internalFiles.compressedFiles == 0L),
-                artOat = breakdown.artOat.compressedFiles > 0L || breakdown.apkLib.compressedFiles > 0L,
-                externalData = breakdown.externalData.compressedFiles > 0L,
-                obb = breakdown.obb.compressedFiles > 0L,
-                internalFiles = breakdown.internalFiles.compressedFiles > 0L,
-            )
-            return AppPolicyEntry(
-                preset = det.toMatchingPreset(),
-                algo = det.algo,
-                level = det.level,
-                clusterKb = det.clusterKb,
-                scopes = inferredScopes,
-            )
+        if (pol != null) {
+            return pol
         }
-        return pol
+        val det = detectedProfile ?: return null
+        val inferredScopes = PadatScopes(
+            apkLib = breakdown.apkLib.compressedFiles > 0L ||
+                (breakdown.externalData.compressedFiles == 0L &&
+                    breakdown.obb.compressedFiles == 0L &&
+                    breakdown.internalFiles.compressedFiles == 0L),
+            artOat = breakdown.artOat.compressedFiles > 0L || breakdown.apkLib.compressedFiles > 0L,
+            externalData = breakdown.externalData.compressedFiles > 0L,
+            obb = breakdown.obb.compressedFiles > 0L,
+            internalFiles = breakdown.internalFiles.compressedFiles > 0L,
+        )
+        return AppPolicyEntry(
+            preset = det.toMatchingPreset(),
+            algo = det.algo,
+            level = det.level,
+            clusterKb = det.clusterKb,
+            scopes = inferredScopes,
+        )
     }
 
-    /** Human-readable active algorithm string verified on disk (or saved policy). */
+    /**
+     * True when the app genuinely needs sync/re-compression:
+     * - saved policy exists, but zero compressed files remain on disk (e.g. after app update), OR
+     * - dominant on-disk profile differs from saved policy, OR
+     * - APK/lib scope is enabled (>= 4 MB) yet has 0 compressed files (fresh APK update).
+     * Note: `mixedProfile` alone (e.g. a few incompressible/skipped files keeping an older profile
+     * while dominant files already match policy) is NOT drift and is shown neutrally as "(mixed)".
+     */
+    val hasProfileDrift: Boolean
+        get() {
+            val pol = policy?.takeIf { it.preset != PadatPreset.OFF }?.normalized() ?: return false
+            val det = detectedProfile ?: return true
+            if (det.algo != pol.algo || det.level != pol.level || det.clusterKb != pol.clusterKb) {
+                return true
+            }
+            if (pol.scopes.apkLib &&
+                breakdown.apkLib.logicalBytes >= 4L * 1024L * 1024L &&
+                breakdown.apkLib.compressedFiles == 0L
+            ) {
+                return true
+            }
+            return false
+        }
+
+    /** Human-readable active algorithm string (prefers saved policy, falls back to on-disk). */
     fun activeProfileLabel(): String? =
-        detectedProfile?.shortLabel() ?: policy?.takeIf { it.preset != PadatPreset.OFF }?.profileLabel()
+        policy?.takeIf { it.preset != PadatPreset.OFF }?.profileLabel() ?: detectedProfile?.shortLabel()
+}
+
+enum class BatchRunningPolicy(val wire: String) {
+    SKIP("skip"),
+    FORCE_STOP("force_stop"),
+    CONTINUE("continue"),
+}
+
+data class BatchRequestItem(
+    val packageName: String,
+    val label: String,
+    val action: String, // "compress", "sync", "decompress"
+    val useSavedPolicy: Boolean = false,
+    val keepAppScopes: Boolean = false,
+    val entry: AppPolicyEntry? = null,
+    val runningPolicy: BatchRunningPolicy? = null,
+)
+
+data class BatchQueueItemState(
+    val packageName: String,
+    val label: String,
+    val action: String,
+    val state: String, // queued, running, done, skipped, error, cancelled
+    val message: String,
+    val savedDeltaBytes: Long,
+    val compressedFiles: Long,
+    val decompressedFiles: Long,
+    val skippedProbe: Long,
+)
+
+data class BatchQueueState(
+    val running: Boolean = false,
+    val runningPolicy: String = "skip",
+    val total: Int = 0,
+    val done: Int = 0,
+    val skipped: Int = 0,
+    val errors: Int = 0,
+    val queued: Int = 0,
+    val activeCount: Int = 0,
+    val maxParallel: Int = 3,
+    val currentIndex: Int = -1,
+    val activePackage: String = "",
+    val activeLabel: String = "",
+    val activeAction: String = "",
+    val activePackages: List<String> = emptyList(),
+    val items: List<BatchQueueItemState> = emptyList(),
+) {
+    val completedCount: Int get() = done + skipped + errors
 }
 
 data class PadatScanResult(
@@ -433,6 +557,7 @@ class PadatRepository(private val context: Context) {
                         compressedFiles = o.optLong("compressed_files", 0L),
                         totalFiles = o.optLong("total_files", 0L),
                         detectedProfile = parseDetectedProfile(o.optJSONObject("detected_profile")),
+                        mixedProfile = o.optBoolean("mixed_profile", false),
                         breakdown = parseBreakdown(o.optJSONObject("buckets")),
                         policy = policy.apps[pkg],
                     ),
@@ -460,6 +585,33 @@ class PadatRepository(private val context: Context) {
         return try {
             val o = JSONObject(raw)
             if (o.has("error")) return null
+            val jobsArr = o.optJSONArray("active_jobs")
+            val activeJobsList = ArrayList<PadatJobStatus>(jobsArr?.length() ?: 0)
+            if (jobsArr != null) {
+                for (i in 0 until jobsArr.length()) {
+                    val jo = jobsArr.optJSONObject(i) ?: continue
+                    val jpkg = jo.optString("package", "")
+                    if (jpkg.isEmpty()) continue
+                    activeJobsList.add(
+                        PadatJobStatus(
+                            packageName = jpkg,
+                            action = jo.optString("action", "compress"),
+                            pauseReason = jo.optString("pause_reason", ""),
+                            totalFiles = jo.optLong("total_files", 0L),
+                            doneFiles = jo.optLong("done_files", 0L),
+                            compressedFiles = jo.optLong("compressed_files", 0L),
+                            skippedFiles = jo.optLong("skipped_files", 0L),
+                            errorFiles = jo.optLong("error_files", 0L),
+                            totalBytes = jo.optLong("total_bytes", 0L),
+                            doneBytes = jo.optLong("done_bytes", 0L),
+                            savedBytes = jo.optLong("saved_bytes", 0L),
+                            elapsedMs = jo.optLong("elapsed_ms", 0L),
+                            speedBps = jo.optLong("speed_bps", 0L),
+                            currentFile = jo.optString("current_file", ""),
+                        ),
+                    )
+                }
+            }
             PadatStatus(
                 kernelCompression = o.optBoolean("kernel_compression", false),
                 userdataCompression = o.optBoolean("userdata_compression", false),
@@ -486,6 +638,9 @@ class PadatRepository(private val context: Context) {
                 elapsedMs = o.optLong("elapsed_ms", 0L),
                 speedBps = o.optLong("speed_bps", 0L),
                 currentFile = o.optString("current_file", ""),
+                activeJobCount = o.optInt("active_job_count", activeJobsList.size),
+                maxConcurrentJobs = o.optInt("max_concurrent_jobs", 3),
+                activeJobs = activeJobsList,
             )
         } catch (_: Exception) {
             null
@@ -635,6 +790,120 @@ class PadatRepository(private val context: Context) {
         try {
             service()?.cancelJob()
         } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Submits a sequential multi-app batch to `PadatService` in `system_server`.
+     * Returns `null` if the running framework does not expose `enqueueBatchJson` yet.
+     */
+    fun enqueueBatch(items: List<BatchRequestItem>, runningPolicy: BatchRunningPolicy): Int? {
+        if (items.isEmpty()) return 0
+        val root = JSONObject()
+        root.put("running_policy", runningPolicy.wire)
+        val arr = JSONArray()
+        for (item in items) {
+            val o = JSONObject()
+            o.put("package", item.packageName)
+            o.put("label", item.label)
+            o.put("action", item.action)
+            o.put("use_saved_policy", item.useSavedPolicy)
+            o.put("keep_app_scopes", item.keepAppScopes)
+            if (item.runningPolicy != null) {
+                o.put("running_policy", item.runningPolicy.wire)
+            }
+            val norm = item.entry?.normalized()
+            if (norm != null) {
+                o.put("preset", norm.preset.mode)
+                o.put("algo", norm.algo.wire)
+                o.put("algo_id", norm.algo.id)
+                o.put("level", norm.algo.clampLevel(norm.level))
+                o.put("cluster_kb", norm.clusterKb)
+                o.put("scope_mask", norm.scopes.toMask())
+            }
+            arr.put(o)
+        }
+        root.put("items", arr)
+        return try {
+            val svc = service() ?: return null
+            val rc = svc.enqueueBatchJson(root.toString())
+            if (rc >= 0) rc else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun loadQueue(): BatchQueueState? {
+        val raw = try {
+            service()?.getQueueJson()
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return try {
+            val o = JSONObject(raw)
+            val arr = o.optJSONArray("items")
+            val list = ArrayList<BatchQueueItemState>(arr?.length() ?: 0)
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val it = arr.optJSONObject(i) ?: continue
+                    list.add(
+                        BatchQueueItemState(
+                            packageName = it.optString("package", ""),
+                            label = it.optString("label", ""),
+                            action = it.optString("action", "compress"),
+                            state = it.optString("state", "queued"),
+                            message = it.optString("message", ""),
+                            savedDeltaBytes = it.optLong("saved_delta_bytes", 0L),
+                            compressedFiles = it.optLong("compressed_files", 0L),
+                            decompressedFiles = it.optLong("decompressed_files", 0L),
+                            skippedProbe = it.optLong("skipped_probe", 0L),
+                        ),
+                    )
+                }
+            }
+            val activeArr = o.optJSONArray("active_packages")
+            val activePkgs = ArrayList<String>(activeArr?.length() ?: 0)
+            if (activeArr != null) {
+                for (i in 0 until activeArr.length()) {
+                    val p = activeArr.optString(i, "")
+                    if (p.isNotEmpty()) activePkgs.add(p)
+                }
+            }
+            BatchQueueState(
+                running = o.optBoolean("running", false),
+                runningPolicy = o.optString("running_policy", "skip"),
+                total = o.optInt("total", list.size),
+                done = o.optInt("done", 0),
+                skipped = o.optInt("skipped", 0),
+                errors = o.optInt("errors", 0),
+                queued = o.optInt("queued", 0),
+                activeCount = o.optInt("active_count", activePkgs.size),
+                maxParallel = o.optInt("max_parallel", 3),
+                currentIndex = o.optInt("current_index", -1),
+                activePackage = o.optString("active_package", ""),
+                activeLabel = o.optString("active_label", ""),
+                activeAction = o.optString("active_action", ""),
+                activePackages = activePkgs,
+                items = list,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun cancelQueue() {
+        try {
+            service()?.cancelQueue()
+        } catch (_: Throwable) {
+            cancelJob()
+        }
+    }
+
+    fun cancelPackage(pkg: String) {
+        try {
+            service()?.cancelPackage(pkg)
+        } catch (_: Throwable) {
+            cancelJob()
         }
     }
 
