@@ -76,15 +76,25 @@ object TempelTagEngine {
         0x00, 0xA4.toByte(), 0x04, 0x00, 0x0B,
         0xA0.toByte(), 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80.toByte(), 0x01,
     )
-    private val FLAZZ_BAL = byteArrayOf(0x80.toByte(), 0x32, 0x00, 0x03, 0x04, 0, 0, 0, 0)
+    private val FLAZZ_INFO = byteArrayOf(0x00, 0xB2.toByte(), 0x01, 0x0C, 0x00)
+    private val FLAZZ_BAL_G1 = byteArrayOf(0x80.toByte(), 0x32, 0x00, 0x03, 0x04, 0, 0, 0, 0)
+    private val FLAZZ_BAL_G2 = byteArrayOf(0x80.toByte(), 0x5C, 0x00, 0x02, 0x04)
     private val TAPCASH_SEL = byteArrayOf(
         0x00, 0xA4.toByte(), 0x04, 0x00, 0x08,
         0xA0.toByte(), 0x00, 0x42, 0x4E, 0x49, 0x10, 0x00, 0x01,
     )
+    private val TAPCASH_INFO = byteArrayOf(0x90.toByte(), 0x32, 0x01, 0x00, 0x00)
     private val TAPCASH_BAL = byteArrayOf(0x90.toByte(), 0x32, 0x03, 0x00, 0x00)
-    private val BRIZZI_SEL = byteArrayOf(0x90.toByte(), 0x5A, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00)
-    private val BRIZZI_INFO = byteArrayOf(0x90.toByte(), 0xBD.toByte(), 0, 0, 7, 0, 0, 0, 0, 0x17, 0, 0, 0)
-    private val BRIZZI_BAL = byteArrayOf(0x90.toByte(), 0x6C, 0x00, 0x00, 0x01, 0x03, 0x00)
+    // BRI Brizzi (DESFire EV1): ISO-wrapped (90 5A/BD/6C) and native (5A/BD) commands.
+    // File 0x00 = card info (23B, 16-digit card number at bytes 3..11),
+    // File 0x01 = 4B big-endian balance, File 0x03 = fallback GetValue.
+    private val BRIZZI_SEL_ISO = byteArrayOf(0x90.toByte(), 0x5A, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00, 0x00)
+    private val BRIZZI_INFO_ISO = byteArrayOf(0x90.toByte(), 0xBD.toByte(), 0, 0, 7, 0, 0, 0, 0, 0x17, 0, 0, 0)
+    private val BRIZZI_BAL_F01_ISO = byteArrayOf(0x90.toByte(), 0xBD.toByte(), 0, 0, 7, 1, 0, 0, 0, 0x04, 0, 0, 0)
+    private val BRIZZI_BAL_V03_ISO = byteArrayOf(0x90.toByte(), 0x6C, 0x00, 0x00, 0x01, 0x03, 0x00)
+    private val BRIZZI_SEL_NATIVE = byteArrayOf(0x5A, 0x01, 0x00, 0x00)
+    private val BRIZZI_INFO_NATIVE = byteArrayOf(0xBD.toByte(), 0x00, 0x00, 0x00, 0x00, 0x17, 0x00, 0x00)
+    private val BRIZZI_BAL_NATIVE = byteArrayOf(0xBD.toByte(), 0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00)
 
     private val FALLBACK_MFC_KEYS = arrayOf(
         MifareClassic.KEY_DEFAULT,
@@ -341,26 +351,47 @@ object TempelTagEngine {
                 repo.decodeEMoney(1, info, bal)?.let { return it }
             }
         }
-        // 2. BCA Flazz
+        // 2. BCA Flazz (Gen1 + Gen2)
         runCatching {
             if (swOk(iso.transceive(FLAZZ_SEL))) {
-                val bal = iso.transceive(FLAZZ_BAL)
-                repo.decodeEMoney(2, ByteArray(0), bal)?.let { return it }
+                val info = runCatching { iso.transceive(FLAZZ_INFO) }.getOrDefault(ByteArray(0))
+                val bal1 = runCatching { iso.transceive(FLAZZ_BAL_G1) }.getOrNull()
+                if (swOk(bal1)) repo.decodeEMoney(2, info, bal1!!)?.let { return it }
+                val bal2 = runCatching { iso.transceive(FLAZZ_BAL_G2) }.getOrNull()
+                if (swOk(bal2)) repo.decodeEMoney(2, info, bal2!!)?.let { return it }
             }
         }
         // 3. BNI TapCash
         runCatching {
             if (swOk(iso.transceive(TAPCASH_SEL))) {
+                val info = runCatching { iso.transceive(TAPCASH_INFO) }.getOrDefault(ByteArray(0))
                 val bal = iso.transceive(TAPCASH_BAL)
-                repo.decodeEMoney(3, ByteArray(0), bal)?.let { return it }
+                repo.decodeEMoney(3, info, bal)?.let { return it }
             }
         }
-        // 4. BRI Brizzi
+        // 4. BRI Brizzi (ISO-wrapped DESFire File 0x01 BE -> Value 0x03 LE -> Native DESFire)
         runCatching {
-            if (swOk(iso.transceive(BRIZZI_SEL))) {
-                val info = iso.transceive(BRIZZI_INFO)
-                val bal = iso.transceive(BRIZZI_BAL)
-                repo.decodeEMoney(4, info, bal)?.let { return it }
+            if (swOk(iso.transceive(BRIZZI_SEL_ISO))) {
+                val info = runCatching { iso.transceive(BRIZZI_INFO_ISO) }.getOrDefault(ByteArray(0))
+                val bal1 = runCatching { iso.transceive(BRIZZI_BAL_F01_ISO) }.getOrNull()
+                if (swOk(bal1)) repo.decodeEMoney(4, info, bal1!!)?.let { return it }
+                val bal3 = runCatching { iso.transceive(BRIZZI_BAL_V03_ISO) }.getOrNull()
+                if (swOk(bal3)) repo.decodeEMoney(4, info, bal3!!)?.let { return it }
+            }
+        }
+        runCatching {
+            val selNat = iso.transceive(BRIZZI_SEL_NATIVE)
+            if (selNat.isNotEmpty() && selNat[0].toInt() == 0x00) {
+                val infoNat = runCatching { iso.transceive(BRIZZI_INFO_NATIVE) }.getOrDefault(ByteArray(0))
+                val balNat = iso.transceive(BRIZZI_BAL_NATIVE)
+                if (balNat.size >= 5 && balNat[0].toInt() == 0x00) {
+                    // Convert native [0x00, data...] into ISO [data..., 0x91, 0x00] for Rust decoder
+                    val infoIso = if (infoNat.size > 1 && infoNat[0].toInt() == 0x00) {
+                        infoNat.copyOfRange(1, infoNat.size) + byteArrayOf(0x91.toByte(), 0x00)
+                    } else ByteArray(0)
+                    val balIso = balNat.copyOfRange(1, balNat.size) + byteArrayOf(0x91.toByte(), 0x00)
+                    repo.decodeEMoney(4, infoIso, balIso)?.let { return it }
+                }
             }
         }
         return null

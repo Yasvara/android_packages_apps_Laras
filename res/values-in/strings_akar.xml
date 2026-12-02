@@ -5,7 +5,6 @@
 -->
 <resources>
     <string name="akar_title">Akar</string>
-    <string name="akar_entry_summary">Akses root bawaan ROM untuk aplikasi yang Anda pilih</string>
     <string name="akar_hero_title">Akses root</string>
     <string name="akar_status_unavailable">Tidak tersedia di build ini</string>
     <string name="akar_status_frozen">Dibekukan: semua permintaan ditolak</string>

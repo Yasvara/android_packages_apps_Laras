@@ -46,4 +46,10 @@
     <string name="tempel_writer_target">Jenis kartu fisik tujuan</string>
     <string name="tempel_writer_arm">Siapkan Penulis — Tempel Tag Kosong</string>
     <string name="tempel_writer_waiting">Menunggu tag tujuan… (Ketuk untuk batal)</string>
+    <string name="tempel_listen_only">Mode Kartu Murni</string>
+    <string name="tempel_revert_label">Otomatis kembali ke Pembayaran</string>
+    <string name="tempel_edit_card">Edit Kartu</string>
+    <string name="tempel_sak_label">Mode Emulasi SAK</string>
+    <string name="tempel_show_lockscreen">Tampilkan di Lockscreen Wallet</string>
+    <string name="tempel_apdu_rules_label">Skrip APDU ISO-DEP (REQ -> RSP)</string>
 </resources>

@@ -31,7 +31,7 @@ enum class TempelTab { VAULT, SCAN, WRITE }
 
 data class TempelUiState(
     val available: Boolean = true,
-    val caps: TempelCaps = TempelCaps(false, false, false, "", 0),
+    val caps: TempelCaps = TempelCaps(false, false, false, false, "", 0),
     val profiles: List<TempelProfile> = emptyList(),
     val activeId: Int = 0,
     val defaultPaymentId: Int = 0,
@@ -61,7 +61,7 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val data = withContext(Dispatchers.IO) {
                 val avail = repo.available
-                val caps = if (avail) repo.capabilities() else TempelCaps(false, false, false, "", 0)
+                val caps = if (avail) repo.capabilities() else TempelCaps(false, false, false, false, "", 0)
                 val list = if (avail) repo.listProfiles() else emptyList()
                 val active = if (avail) repo.activeProfileId() else 0
                 val defPay = if (avail) repo.defaultPaymentId() else 0
@@ -93,6 +93,14 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTab(tab: TempelTab) {
         _ui.update { it.copy(tab = tab, writeArmed = if (tab != TempelTab.WRITE) false else it.writeArmed) }
+        // Automatically pause Listen-Only emulation when entering Scan/Write so Reader Mode can poll.
+        if ((tab == TempelTab.SCAN || tab == TempelTab.WRITE) && _ui.value.caps.listenOnly) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { repo.activate(0) }
+                TempelTile.requestRefresh(getApplication())
+                refresh()
+            }
+        }
     }
 
     fun clearMessage() {
@@ -294,7 +302,7 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveScanned(name: String) {
+    fun saveScanned(name: String, revertType: RevertType = RevertType.TIMEOUT, revertSec: Int = 60) {
         val c = _ui.value.scanned ?: return
         viewModelScope.launch {
             val payload = if (c.ndefBytes.isNotEmpty() && c.suggestedKind == ProfileKind.NDEF_T4T) {
@@ -306,6 +314,8 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
                 repo.upsertProfile(
                     kind = c.suggestedKind,
                     name = name.ifBlank { c.techLabel },
+                    revertType = revertType,
+                    revertSec = revertSec,
                     uid = c.uid,
                     atqa = c.atqa,
                     sak = c.sak,
@@ -323,6 +333,65 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
                     statusMessage = if (id > 0) "Saved \"$name\" to vault" else "Failed to save card",
                 )
             }
+        }
+    }
+
+    fun loadApduRules(profileId: Int, onLoaded: (String) -> Unit) {
+        viewModelScope.launch {
+            val rules = withContext(Dispatchers.IO) { repo.getApduRules(profileId) }
+            onLoaded(rules)
+        }
+    }
+
+    fun updateProfile(
+        existing: TempelProfile,
+        name: String,
+        sakHex: String,
+        revertType: RevertType,
+        revertSec: Int,
+        showOnLockscreen: Boolean,
+        apduRulesText: String,
+    ) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val payload = repo.getPayload(existing.id)
+                val sak = sakHex.toIntOrNull(16) ?: (existing.sakHex.toIntOrNull(16) ?: 0x08)
+                val kind = if (existing.kind == ProfileKind.ISODEP_HCE && (sak and 0x20) == 0) {
+                    ProfileKind.UID_TYPE_A
+                } else if (existing.kind == ProfileKind.UID_TYPE_A && apduRulesText.isNotBlank()) {
+                    ProfileKind.ISODEP_HCE
+                } else {
+                    existing.kind
+                }
+                val id = repo.upsertProfile(
+                    id = existing.id,
+                    kind = kind,
+                    name = name.ifBlank { existing.name },
+                    colorArgb = existing.colorArgb,
+                    iconId = existing.iconId,
+                    gate = existing.gate,
+                    revertType = revertType,
+                    revertSec = revertSec,
+                    showOnLockscreen = showOnLockscreen,
+                    walletPkg = existing.walletPkg,
+                    uid = TempelRepository.hexToBytes(existing.uidHex),
+                    atqa = TempelRepository.hexToBytes(existing.atqaHex).takeIf { it.size == 2 }
+                        ?: byteArrayOf(0x04, 0x00),
+                    sak = sak,
+                    systemCode = TempelRepository.hexToBytes(existing.sysCodeHex).takeIf { it.size == 2 }
+                        ?: ByteArray(2),
+                    pmm = TempelRepository.hexToBytes(existing.pmmHex).takeIf { it.size == 8 }
+                        ?: ByteArray(8),
+                    payload = payload,
+                )
+                if (id > 0) {
+                    repo.setApduRules(id, apduRulesText)
+                    repo.syncDynamicHceAids()
+                    true
+                } else false
+            }
+            refresh()
+            _ui.update { it.copy(statusMessage = if (ok) "Updated \"$name\"" else "Failed to update card") }
         }
     }
 

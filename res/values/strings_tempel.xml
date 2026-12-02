@@ -46,4 +46,10 @@
     <string name="tempel_writer_target">Target physical tag type</string>
     <string name="tempel_writer_arm">Arm Writer — Tap Blank Tag</string>
     <string name="tempel_writer_waiting">Waiting for target tag… (Tap to cancel)</string>
+    <string name="tempel_listen_only">Listen-Only</string>
+    <string name="tempel_revert_label">Auto-revert to Payment</string>
+    <string name="tempel_edit_card">Edit Card</string>
+    <string name="tempel_sak_label">SAK Emulation Mode</string>
+    <string name="tempel_show_lockscreen">Show on Lockscreen Wallet</string>
+    <string name="tempel_apdu_rules_label">ISO-DEP APDU Script (REQ -> RSP)</string>
 </resources>

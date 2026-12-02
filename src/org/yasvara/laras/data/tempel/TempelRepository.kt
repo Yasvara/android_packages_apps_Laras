@@ -4,10 +4,14 @@
  */
 package org.yasvara.laras.data.tempel
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.nfc.NfcAdapter
+import android.nfc.cardemulation.CardEmulation
 import android.os.ServiceManager
 import com.android.server.yasvara.tempel.IYasvaraTempel
+import org.yasvara.laras.tempel.TempelHostApduService
 
 enum class ProfileKind(val code: Int) {
     PAYMENT_WALLET(0),
@@ -93,6 +97,7 @@ data class TempelCaps(
     val nfcOn: Boolean,
     val observeSupported: Boolean,
     val observeEnabled: Boolean,
+    val listenOnly: Boolean,
     val walletPkg: String,
     val activeId: Int,
 )
@@ -170,6 +175,24 @@ class TempelRepository(private val context: Context) {
 
     fun setApduRules(profileId: Int, rulesText: String): Boolean =
         runCatching { service?.setApduRules(profileId, rulesText) == true }.getOrDefault(false)
+
+    fun getApduRules(profileId: Int): String =
+        runCatching { service?.getApduRules(profileId) }.getOrNull().orEmpty()
+
+    /** Registers all SELECT-AID targets from vaulted APDU scripts onto TempelHostApduService. */
+    fun syncDynamicHceAids(): Boolean {
+        val aids = runCatching { service?.dynamicHceAids?.toList() }.getOrNull() ?: return false
+        if (aids.isEmpty()) return false
+        return runCatching {
+            val adapter = NfcAdapter.getDefaultAdapter(context) ?: return false
+            val ce = CardEmulation.getInstance(adapter)
+            ce.registerAidsForService(
+                ComponentName(context, TempelHostApduService::class.java),
+                CardEmulation.CATEGORY_OTHER,
+                aids,
+            )
+        }.getOrDefault(false)
+    }
 
     fun processApdu(apdu: ByteArray): ByteArray =
         runCatching { service?.processApdu(apdu) }.getOrNull() ?: byteArrayOf(0x6A, 0x82.toByte())
@@ -258,6 +281,7 @@ class TempelRepository(private val context: Context) {
             nfcOn = map["nfcOn"] == "true",
             observeSupported = map["observeSupported"] == "true",
             observeEnabled = map["observeEnabled"] == "true",
+            listenOnly = map["listenOnly"] == "true",
             walletPkg = map["wallet"].orEmpty(),
             activeId = map["activeId"]?.toIntOrNull() ?: 0,
         )
