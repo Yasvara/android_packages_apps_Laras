@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+.gradle/
+.yasvara-sdk/
+build/
+local.properties
