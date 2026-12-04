@@ -863,6 +863,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="visibility_suggestion_apply">Apply</string>
     <string name="visibility_unavailable">The visibility service is not running</string>
     <string name="visibility_search">Search apps</string>
+    <string name="pref_camera_provider_sleep">Sleep the camera when idle</string>
+    <string name="pref_camera_provider_sleep_summary">Stops the camera service 15 seconds after the camera and flashlight are unused, freeing about 170 MB. The next open waits a few seconds.</string>
     <string name="lelap_apps_title">Sleeping apps</string>
     <string name="lelap_apps_entry_summary">Let chosen apps run only while they are open</string>
     <string name="lelap_apps_intro">An app switched on here runs only while it is on screen or in Recents. Swipe it away and it stays asleep until you open it.</string>

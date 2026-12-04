@@ -276,6 +276,8 @@ object Prefs {
     val suAllowReplaceSystem = SwitchPref(Namespace.SECURE, "yasvara_su_allow_replace_system", false)
     val suNoStorageRestrict = SwitchPref(Namespace.SECURE, "yasvara_su_no_storage_restrict", false)
     val suAllowTestOnly = SwitchPref(Namespace.SECURE, "yasvara_su_allow_test_only", false)
+    /** Stops the vendor camera provider after the camera and flashlight have been idle. */
+    val cameraProviderSleep = SwitchPref(Namespace.GLOBAL, "yasvara_camera_provider_sleep", false)
 }
 
 /** Whether the device storage is encrypted (`ro.crypto.state`), fixed for a boot. */
@@ -456,7 +458,17 @@ enum class SystemGroup(
         listOf(Entry(Prefs.doubleTapSleep, R.string.pref_double_tap_sleep)),
     ),
     /** Sleeping apps and telemetry cuts; see GroupScreen. */
-    POWER(R.string.group_power, R.string.group_power_summary, section = true),
+    POWER(
+        R.string.group_power, R.string.group_power_summary,
+        listOf(
+            Entry(
+                Prefs.cameraProviderSleep,
+                R.string.pref_camera_provider_sleep,
+                R.string.pref_camera_provider_sleep_summary,
+            ),
+        ),
+        section = true,
+    ),
     /** Wi-Fi region, band preference and the network experiments; see GroupScreen. */
     CONNECTIVITY(
         R.string.group_connectivity, R.string.group_connectivity_summary,
