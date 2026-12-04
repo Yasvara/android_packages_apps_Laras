@@ -13,13 +13,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.UserManager
 import java.io.File
 import java.io.FileNotFoundException
 import kotlin.math.max
 
 /**
  * Serves Laras's custom AOD wallpaper and multi-photo Lock Screen / AOD stickers cleanly across
- * process boundaries to SystemUI (`KeyguardPreviewRenderer` & `KeyguardRootView`).
+ * process boundaries to SystemUI (`KeyguardPreviewRenderer` & `KeyguardRootView`), including
+ * during Direct Boot before the first unlock after a reboot (via device-encrypted storage).
  * Guarded in `AndroidManifest.xml` by `android.permission.STATUS_BAR_SERVICE`.
  */
 class YasStudioMediaProvider : ContentProvider() {
@@ -36,12 +38,26 @@ class YasStudioMediaProvider : ContentProvider() {
         if (folder !in ALLOWED_FOLDERS || !SAFE_FILENAME.matches(name)) {
             throw SecurityException("Disallowed media path: $uri")
         }
-        val baseDir = File(ctx.filesDir, folder).canonicalFile
-        val target = File(baseDir, name).canonicalFile
-        if (!target.path.startsWith(baseDir.path + File.separator) || !target.isFile) {
-            throw FileNotFoundException("Media not found: $uri")
+        val deBase = File(storageRoot(ctx), folder).canonicalFile
+        val deTarget = File(deBase, name).canonicalFile
+        if (deTarget.path.startsWith(deBase.path + File.separator) && deTarget.isFile) {
+            return ParcelFileDescriptor.open(deTarget, ParcelFileDescriptor.MODE_READ_ONLY)
         }
-        return ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)
+        // Fallback to legacy CE storage when unlocked, and auto-promote into DE storage for Direct Boot.
+        val unlocked = ctx.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true
+        if (unlocked) {
+            val ceBase = File(ctx.filesDir, folder).canonicalFile
+            val ceTarget = File(ceBase, name).canonicalFile
+            if (ceTarget.path.startsWith(ceBase.path + File.separator) && ceTarget.isFile) {
+                runCatching {
+                    deBase.mkdirs()
+                    ceTarget.copyTo(deTarget, overwrite = true)
+                }
+                val resolved = if (deTarget.isFile) deTarget else ceTarget
+                return ParcelFileDescriptor.open(resolved, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        }
+        throw FileNotFoundException("Media not found: $uri")
     }
 
     override fun getType(uri: Uri): String {
@@ -79,14 +95,30 @@ class YasStudioMediaProvider : ContentProvider() {
         fun stickerUri(id: String, version: Long = System.currentTimeMillis()): String =
             "content://$AUTHORITY/stickers/$id.png?v=$version"
 
+        private fun storageRoot(context: Context): File =
+            context.createDeviceProtectedStorageContext().filesDir
+
+        /** Ensures a legacy CE AOD wallpaper file is mirrored to DE storage for Direct Boot. */
+        fun ensureAodWallpaperInDeviceStorage(context: Context, fileName: String = "aod_wallpaper.jpg") {
+            if (!SAFE_FILENAME.matches(fileName)) return
+            runCatching {
+                val deDir = File(storageRoot(context), "aod").apply { mkdirs() }
+                val deFile = File(deDir, fileName)
+                if (!deFile.isFile) {
+                    val ceFile = File(File(context.filesDir, "aod"), fileName)
+                    if (ceFile.isFile) ceFile.copyTo(deFile, overwrite = true)
+                }
+            }
+        }
+
         /**
-         * Copies & downscales a picked photo for custom AOD backdrop and returns a SystemUI-readable
-         * `content://org.yasvara.laras.media/aod/...` URI.
+         * Copies & downscales a picked photo for custom AOD backdrop into device-encrypted storage
+         * and returns a SystemUI-readable `content://org.yasvara.laras.media/aod/...` URI.
          */
         fun saveAodWallpaper(context: Context, sourceUri: Uri): String? =
             runCatching {
                 val bmp = decodeSampled(context, sourceUri, maxDim = 2160) ?: return@runCatching null
-                val dir = File(context.filesDir, "aod").apply { mkdirs() }
+                val dir = File(storageRoot(context), "aod").apply { mkdirs() }
                 val out = File(dir, "aod_wallpaper.jpg")
                 out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                 bmp.recycle()
@@ -95,12 +127,12 @@ class YasStudioMediaProvider : ContentProvider() {
 
         /**
          * Decodes & downscales a picked photo/PNG sticker (preserving alpha transparency!) into
-         * `<filesDir>/stickers/<id>.png` and returns `(stickerId, contentUri)`.
+         * DE `<filesDir>/stickers/<id>.png` and returns `(stickerId, contentUri)`.
          */
         fun saveSticker(context: Context, sourceUri: Uri): Pair<String, String>? =
             runCatching {
                 val bmp = decodeSampled(context, sourceUri, maxDim = 1024) ?: return@runCatching null
-                val dir = File(context.filesDir, "stickers").apply { mkdirs() }
+                val dir = File(storageRoot(context), "stickers").apply { mkdirs() }
                 val id = "stk_${System.currentTimeMillis()}"
                 val out = File(dir, "$id.png")
                 out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -110,6 +142,7 @@ class YasStudioMediaProvider : ContentProvider() {
 
         fun deleteStickerFile(context: Context, id: String) {
             if (!SAFE_FILENAME.matches("$id.png")) return
+            runCatching { File(File(storageRoot(context), "stickers"), "$id.png").delete() }
             runCatching { File(File(context.filesDir, "stickers"), "$id.png").delete() }
         }
 

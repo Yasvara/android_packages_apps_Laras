@@ -24,11 +24,22 @@ class YasUdfpsIconProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("Read-only provider")
         val ctx = context ?: throw FileNotFoundException("No context")
-        val file = File(File(ctx.filesDir, "udfps"), "custom_icon.png")
-        if (!file.exists() || !file.isFile) {
-            throw FileNotFoundException("Custom UDFPS icon not found")
+        val deFile = File(File(ctx.createDeviceProtectedStorageContext().filesDir, "udfps"), "custom_icon.png")
+        if (deFile.isFile) {
+            return ParcelFileDescriptor.open(deFile, ParcelFileDescriptor.MODE_READ_ONLY)
         }
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        val unlocked = ctx.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked ?: true
+        if (unlocked) {
+            val ceFile = File(File(ctx.filesDir, "udfps"), "custom_icon.png")
+            if (ceFile.isFile) {
+                runCatching {
+                    deFile.parentFile?.mkdirs()
+                    ceFile.copyTo(deFile, overwrite = true)
+                }
+                return ParcelFileDescriptor.open(if (deFile.isFile) deFile else ceFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        }
+        throw FileNotFoundException("Custom UDFPS icon not found")
     }
 
     override fun getType(uri: Uri): String = "image/png"

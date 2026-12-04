@@ -496,17 +496,19 @@
         <receiver
             android:name=".depth.DepthBuildService$TurnOffReceiver"
             android:exported="false" />
-        <!-- Serves validated custom UDFPS PNG icon cleanly to SystemUI. -->
+        <!-- Serves validated custom UDFPS PNG icon cleanly to SystemUI (including Direct Boot). -->
         <provider
             android:name=".data.theme.YasUdfpsIconProvider"
             android:authorities="org.yasvara.laras.udfps"
+            android:directBootAware="true"
             android:exported="true"
             android:readPermission="android.permission.STATUS_BAR_SERVICE" />
 
-        <!-- Serves custom AOD wallpaper and multi-photo Lock Screen / AOD stickers to SystemUI. -->
+        <!-- Serves custom AOD wallpaper and multi-photo Lock Screen / AOD stickers to SystemUI (including Direct Boot). -->
         <provider
             android:name=".data.theme.YasStudioMediaProvider"
             android:authorities="org.yasvara.laras.media"
+            android:directBootAware="true"
             android:exported="true"
             android:readPermission="android.permission.STATUS_BAR_SERVICE" />
     </application>

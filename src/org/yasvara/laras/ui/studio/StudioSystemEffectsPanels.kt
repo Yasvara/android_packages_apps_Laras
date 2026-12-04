@@ -1612,7 +1612,7 @@ fun AodControlsPanel(
                 }
                 if (contentUri != null) {
                     YasThemeJson.mutateSection(resolver, "aod") {
-                        it.put("mode", "custom")
+                        it.put("mode", "partial")
                         it.put("wallpaperMode", "custom")
                         it.put("wallpaperPath", contentUri)
                     }
@@ -1681,6 +1681,16 @@ fun AodControlsPanel(
                                 YasThemeJson.mutateSection(resolver, "aod") {
                                     it.put("mode", if (id == "fullscreen") "fullscreen" else "partial")
                                     it.put("wallpaperMode", id)
+                                    if (id == "custom" && !aodWallpaperPath.startsWith("content://") && aodWallpaperPath.contains("/files/aod/")) {
+                                        val fileName = File(aodWallpaperPath).name
+                                        if (fileName.isNotBlank()) {
+                                            org.yasvara.laras.data.theme.YasStudioMediaProvider.ensureAodWallpaperInDeviceStorage(context, fileName)
+                                            it.put(
+                                                "wallpaperPath",
+                                                org.yasvara.laras.data.theme.YasStudioMediaProvider.aodWallpaperUri(fileName),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         },
