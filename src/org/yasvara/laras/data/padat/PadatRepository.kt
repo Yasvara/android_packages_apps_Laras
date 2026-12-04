@@ -826,7 +826,9 @@ class PadatRepository(private val context: Context) {
         root.put("items", arr)
         return try {
             val svc = service() ?: return null
-            val rc = svc.enqueueBatchJson(root.toString())
+            val rc = IYasvaraPadat::class.java
+                .getMethod("enqueueBatchJson", String::class.java)
+                .invoke(svc, root.toString()) as? Int ?: return null
             if (rc >= 0) rc else null
         } catch (_: Throwable) {
             null
@@ -835,7 +837,8 @@ class PadatRepository(private val context: Context) {
 
     fun loadQueue(): BatchQueueState? {
         val raw = try {
-            service()?.getQueueJson()
+            val svc = service() ?: return null
+            IYasvaraPadat::class.java.getMethod("getQueueJson").invoke(svc) as? String
         } catch (_: Throwable) {
             null
         } ?: return null
@@ -893,7 +896,8 @@ class PadatRepository(private val context: Context) {
 
     fun cancelQueue() {
         try {
-            service()?.cancelQueue()
+            val svc = service() ?: return
+            IYasvaraPadat::class.java.getMethod("cancelQueue").invoke(svc)
         } catch (_: Throwable) {
             cancelJob()
         }
@@ -901,7 +905,10 @@ class PadatRepository(private val context: Context) {
 
     fun cancelPackage(pkg: String) {
         try {
-            service()?.cancelPackage(pkg)
+            val svc = service() ?: return
+            IYasvaraPadat::class.java
+                .getMethod("cancelPackage", String::class.java)
+                .invoke(svc, pkg)
         } catch (_: Throwable) {
             cancelJob()
         }
