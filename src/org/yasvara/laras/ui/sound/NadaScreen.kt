@@ -173,9 +173,10 @@ private fun engineKeys(v: Map<String, String>) = v.filterKeys { !it.startsWith(N
 @Composable
 fun NadaScreen(onBack: () -> Unit, app: String? = null) {
     val context = LocalContext.current
-    val nada = remember { Nada.get() }
+    val nada = remember { runCatching { Nada.get() }.getOrNull() }
     var schema by remember { mutableStateOf<Nada.Schema?>(null) }
-    var scope by remember { mutableStateOf(app?.let { Nada.SCOPE_APP + it } ?: "spk") }
+    val appScopePrefix = remember { runCatching { Nada.SCOPE_APP }.getOrDefault("app:") }
+    var scope by remember { mutableStateOf(app?.let { appScopePrefix + it } ?: "spk") }
     var route by remember { mutableStateOf("") }
     var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var impulses by remember { mutableStateOf<List<String>>(emptyList()) }

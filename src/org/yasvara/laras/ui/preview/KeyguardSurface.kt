@@ -81,7 +81,7 @@ class KeyguardRenderer(context: Context) : PreviewSession {
                 MESSAGE_LAYOUT -> notificationTop = message.data.getInt(KEY_NOTIFICATION_TOP)
                 MESSAGE_YAS_BOUNDS -> message.data.getBundle(KEY_YAS_BOUNDS)?.let { bundle ->
                     elementBounds = elementBounds + bundle.keySet().mapNotNull { key ->
-                        bundle.getParcelable(key, Rect::class.java)?.let { key to it }
+                        getParcelableCompat(bundle, key, Rect::class.java)?.let { key to it }
                     }
                 }
             }
@@ -161,17 +161,24 @@ class KeyguardRenderer(context: Context) : PreviewSession {
         if (requested) return
         val token = view.hostToken ?: return
         requested = true
-        val display = view.display
-        val bounds = view.context.getSystemService(android.view.WindowManager::class.java)
-            .maximumWindowMetrics.bounds
-        val wallpaper = WallpaperManager.getInstance(context)
+        val bounds = runCatching {
+            view.context.getSystemService(android.view.WindowManager::class.java)
+                .maximumWindowMetrics.bounds
+        }.getOrElse {
+            val dm = view.resources.displayMetrics
+            Rect(0, 0, dm.widthPixels, dm.heightPixels)
+        }
+        val wallpaperColors = runCatching {
+            val wallpaper = WallpaperManager.getInstance(context)
+            wallpaper.getWallpaperColors(WallpaperManager.FLAG_LOCK)
+                ?: wallpaper.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+        }.getOrNull()
         val request = bundleOf(
             KEY_HOST_TOKEN to token,
             KEY_WIDTH to bounds.width(),
             KEY_HEIGHT to bounds.height(),
-            KEY_DISPLAY_ID to display.displayId,
-            KEY_COLORS to (wallpaper.getWallpaperColors(WallpaperManager.FLAG_LOCK)
-                ?: wallpaper.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)),
+            KEY_DISPLAY_ID to (view.display?.displayId ?: 0),
+            KEY_COLORS to wallpaperColors,
             KEY_FULL_LOCK_SCREEN to true,
             KEY_HOST_CALLBACK to layoutReceiver,
         )
@@ -186,8 +193,8 @@ class KeyguardRenderer(context: Context) : PreviewSession {
     }
 
     private fun deliver(result: Bundle?) {
-        val rendered = result?.getParcelable(KEY_SURFACE_PACKAGE, SurfacePackage::class.java)
-        val messenger = result?.getParcelable(KEY_CALLBACK, Message::class.java)?.replyTo
+        val rendered = result?.let { getParcelableCompat(it, KEY_SURFACE_PACKAGE, SurfacePackage::class.java) }
+        val messenger = result?.let { getParcelableCompat(it, KEY_CALLBACK, Message::class.java) }?.replyTo
         if (closed) {
             messenger?.let { runCatching { it.send(Message.obtain(null, MESSAGE_DESTROY)) } }
             rendered?.release()
@@ -313,7 +320,7 @@ fun KeyguardSurface(
             surface.scaleX = scale
             surface.scaleY = scale
             // The corner is applied before the surface is scaled.
-            surface.setCornerRadius(cornerRadius / scale)
+            runCatching { surface.setCornerRadius(cornerRadius / scale) }
             surface.wallpaper = wallpaper
         },
     )
@@ -370,7 +377,9 @@ class WallpaperSurfaceView internal constructor(
             val w = holder.surfaceFrame.width().toFloat()
             val h = holder.surfaceFrame.height().toFloat()
             val s = max(w / bitmap.width, h / bitmap.height)
-            val zoom = resources.getFloat(com.android.internal.R.dimen.config_wallpaperMaxScale)
+            val zoom = runCatching {
+                resources.getFloat(com.android.internal.R.dimen.config_wallpaperMaxScale)
+            }.getOrDefault(1.1f)
             val matrix = Matrix().apply {
                 setScale(s, s)
                 postTranslate(0f, (h - bitmap.height * s) / 2f)
@@ -382,3 +391,11 @@ class WallpaperSurfaceView internal constructor(
         }
     }
 }
+
+@Suppress("DEPRECATION")
+internal fun <T> getParcelableCompat(bundle: Bundle, key: String, clazz: Class<T>): T? =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        bundle.getParcelable(key, clazz)
+    } else {
+        bundle.getParcelable(key)
+    }

@@ -145,10 +145,10 @@ data class ExecOutput(
 class RootRepository(private val context: Context) {
     private val pm: PackageManager = context.packageManager
 
-    private fun service(): IYasvaraRoot? {
+    private fun service(): IYasvaraRoot? = runCatching {
         val binder: IBinder = ServiceManager.getService(SERVICE) ?: return null
-        return IYasvaraRoot.Stub.asInterface(binder)
-    }
+        IYasvaraRoot.Stub.asInterface(binder)
+    }.getOrNull()
 
     /** False when the running build has no root service (older OTA, or `user` build). */
     val available: Boolean get() = service() != null
@@ -211,7 +211,8 @@ class RootRepository(private val context: Context) {
         flags: Int = 0,
     ) = withContext(Dispatchers.IO) {
         call(false, "setGrant $pkg") {
-            it.setGrant(pkg, android.os.UserHandle.myUserId(), tier.value, scope.value, durationMs,
+            val uid = runCatching { android.os.UserHandle.myUserId() }.getOrDefault(0)
+            it.setGrant(pkg, uid, tier.value, scope.value, durationMs,
                 if (globalNamespace) 1 else 0, flags)
         }
     }
@@ -466,7 +467,10 @@ class RootRepository(private val context: Context) {
         pm.getInstalledApplications(0)
             .asSequence()
             .filter { it.packageName != context.packageName }
-            .filter { UserHandle.getAppId(it.uid) >= Process.FIRST_APPLICATION_UID }
+            .filter { info ->
+                val appId = runCatching { UserHandle.getAppId(info.uid) }.getOrElse { info.uid % 100000 }
+                appId >= Process.FIRST_APPLICATION_UID
+            }
             .groupBy { it.uid }
             .values
             .map { group ->

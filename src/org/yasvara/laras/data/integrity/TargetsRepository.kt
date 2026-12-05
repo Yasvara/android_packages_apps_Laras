@@ -59,16 +59,18 @@ class TargetsRepository(private val context: Context, private val store: SecureS
         installed.map { it.packageName }.filter { it in KNOWN || it in REQUIRED }.toSet()
 
     companion object {
-        private val SELF = YasvaraTrickyStore.SELF_TEST_PACKAGE
-        val GMS = YasvaraSpoofEngine.PKG_GMS
+        private val SELF = runCatching { YasvaraTrickyStore.SELF_TEST_PACKAGE }.getOrDefault("org.yasvara.laras")
+        val GMS = runCatching { YasvaraSpoofEngine.PKG_GMS }.getOrDefault("com.google.android.gms")
 
         /** Locked on: Play Services (DroidGuard). Also the ones the engine seeds. */
         val REQUIRED = setOf(GMS)
-        val DEFAULTS: Set<String> = YasvaraTrickyStore.defaultTargets()
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+        val DEFAULTS: Set<String> = runCatching {
+            YasvaraTrickyStore.defaultTargets()
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }.getOrDefault(setOf(GMS, "com.android.vending", "com.google.android.gsf"))
 
         /** Wallets, banks and payment apps that check attestation. */
         val KNOWN = DEFAULTS + setOf(

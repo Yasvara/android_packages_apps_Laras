@@ -58,7 +58,7 @@ fun isDeniedFlag(name: String): Boolean =
 class KetikRepository(private val context: Context) {
     private fun service(): IYasvaraKetik? = try {
         ServiceManager.getService(SERVICE)?.let(IYasvaraKetik.Stub::asInterface)
-    } catch (_: RuntimeException) {
+    } catch (_: Throwable) {
         null
     }
 

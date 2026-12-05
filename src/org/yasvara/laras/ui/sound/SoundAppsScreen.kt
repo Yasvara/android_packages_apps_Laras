@@ -79,19 +79,22 @@ private data class SoundApp(
 @Composable
 fun SoundAppsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val service = remember { Swara.get() }
-    val userId = remember { context.userId }
+    val service = remember { runCatching { Swara.get() }.getOrNull() }
+    val userId = remember { runCatching { context.userId }.getOrDefault(0) }
     var generation by remember { mutableIntStateOf(0) }
     var apps by remember { mutableStateOf<List<SoundApp>>(emptyList()) }
     var query by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(service) {
-        val listener = object : ISwaraListener.Stub() {
-            override fun onAppsChanged(user: Int) { generation++ }
-        }
-        runCatching { service?.registerListener(listener) }
-        onDispose { runCatching { service?.unregisterListener(listener) } }
+        if (service == null) return@DisposableEffect onDispose {}
+        val listener = runCatching {
+            object : ISwaraListener.Stub() {
+                override fun onAppsChanged(user: Int) { generation++ }
+            }
+        }.getOrNull()
+        if (listener != null) runCatching { service.registerListener(listener) }
+        onDispose { if (listener != null) runCatching { service.unregisterListener(listener) } }
     }
     LaunchedEffect(generation) { apps = withContext(Dispatchers.IO) { load(context, userId) } }
 
@@ -285,7 +288,7 @@ private fun outputName(context: Context, type: Int): String = context.getString(
 )
 
 private fun load(context: Context, userId: Int): List<SoundApp> {
-    val service = Swara.get() ?: return emptyList()
+    val service = runCatching { Swara.get() }.getOrNull() ?: return emptyList()
     val pm = context.packageManager
     val live = runCatching { service.getApps(userId) }.getOrNull().orEmpty()
         .associateBy { it.getString(Swara.KEY_PACKAGE).orEmpty() }

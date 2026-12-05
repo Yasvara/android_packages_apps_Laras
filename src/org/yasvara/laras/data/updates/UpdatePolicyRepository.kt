@@ -63,13 +63,13 @@ data class VaultEntry(
 class UpdatePolicyRepository(context: Context) {
     private val pm = context.packageManager
     private val self = context.packageName
-    private val user = UserHandle.myUserId()
+    private val user = runCatching { UserHandle.myUserId() }.getOrDefault(0)
 
     /** False when the running build has no policy service (older OTA). */
-    val available: Boolean get() = YasvaraUpdatePolicy.service() != null
+    val available: Boolean get() = runCatching { YasvaraUpdatePolicy.service() }.getOrNull() != null
 
     suspend fun apps(includeCore: Boolean): List<UpdateApp> = withContext(Dispatchers.IO) {
-        val service = YasvaraUpdatePolicy.service()
+        val service = runCatching { YasvaraUpdatePolicy.service() }.getOrNull()
         val managed = runCatching { service?.getManagedPackages(user)?.toSet() }.getOrNull().orEmpty()
         pm.getInstalledPackages(0).mapNotNull { info ->
             val app = info.applicationInfo ?: return@mapNotNull null

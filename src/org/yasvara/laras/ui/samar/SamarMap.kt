@@ -93,73 +93,80 @@ fun SamarMap(
     val start = remember { position }
 
     val view = remember {
-        SamarMaps.init(context)
-        createMapView(context, start, initialZoom).apply {
-            onCreate(Bundle())
-            getMapAsync { map ->
-                state.map = map
-                map.uiSettings.apply {
-                    isRotateGesturesEnabled = false
-                    isTiltGesturesEnabled = false
-                    isCompassEnabled = false
-                    isLogoEnabled = false
-                    attributionGravity = Gravity.BOTTOM or Gravity.END
-                }
-                map.addOnMapClickListener { tap?.invoke(it); tap != null }
-                map.addOnMapLongClickListener { longPress?.invoke(it); longPress != null }
-                map.addOnCameraIdleListener { idle?.invoke() }
-                map.addOnCameraMoveStartedListener { reason ->
-                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) userMove?.invoke()
-                }
-                map.setStyle(SamarMaps.style(context)) { loaded ->
-                    loaded.addSource(GeoJsonSource(SOURCE_PICK, FeatureCollection.fromFeatures(emptyList())))
-                    loaded.addSource(GeoJsonSource(SOURCE_POSITION, FeatureCollection.fromFeatures(emptyList())))
-                    loaded.addLayer(
-                        CircleLayer("samar-pick-dot", SOURCE_PICK).withProperties(
-                            PropertyFactory.circleRadius(9f),
-                            PropertyFactory.circleColor(pickColor.toArgb()),
-                            PropertyFactory.circleStrokeWidth(3f),
-                            PropertyFactory.circleStrokeColor(ring.toArgb()),
-                        ),
-                    )
-                    loaded.addLayer(
-                        CircleLayer("samar-halo", SOURCE_POSITION).withProperties(
-                            PropertyFactory.circleRadius(22f),
-                            PropertyFactory.circleColor(dot.toArgb()),
-                            PropertyFactory.circleOpacity(0.18f),
-                        ),
-                    )
-                    loaded.addLayer(
-                        CircleLayer("samar-dot", SOURCE_POSITION).withProperties(
-                            PropertyFactory.circleRadius(8f),
-                            PropertyFactory.circleColor(dot.toArgb()),
-                            PropertyFactory.circleStrokeWidth(3f),
-                            PropertyFactory.circleStrokeColor(Color.White.toArgb()),
-                        ),
-                    )
-                    style = loaded
+        runCatching {
+            SamarMaps.init(context)
+            createMapView(context, start, initialZoom).apply {
+                onCreate(Bundle())
+                getMapAsync { map ->
+                    state.map = map
+                    map.uiSettings.apply {
+                        isRotateGesturesEnabled = false
+                        isTiltGesturesEnabled = false
+                        isCompassEnabled = false
+                        isLogoEnabled = false
+                        attributionGravity = Gravity.BOTTOM or Gravity.END
+                    }
+                    map.addOnMapClickListener { tap?.invoke(it); tap != null }
+                    map.addOnMapLongClickListener { longPress?.invoke(it); longPress != null }
+                    map.addOnCameraIdleListener { idle?.invoke() }
+                    map.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) userMove?.invoke()
+                    }
+                    map.setStyle(SamarMaps.style(context)) { loaded ->
+                        loaded.addSource(GeoJsonSource(SOURCE_PICK, FeatureCollection.fromFeatures(emptyList())))
+                        loaded.addSource(GeoJsonSource(SOURCE_POSITION, FeatureCollection.fromFeatures(emptyList())))
+                        loaded.addLayer(
+                            CircleLayer("samar-pick-dot", SOURCE_PICK).withProperties(
+                                PropertyFactory.circleRadius(9f),
+                                PropertyFactory.circleColor(pickColor.toArgb()),
+                                PropertyFactory.circleStrokeWidth(3f),
+                                PropertyFactory.circleStrokeColor(ring.toArgb()),
+                            ),
+                        )
+                        loaded.addLayer(
+                            CircleLayer("samar-halo", SOURCE_POSITION).withProperties(
+                                PropertyFactory.circleRadius(22f),
+                                PropertyFactory.circleColor(dot.toArgb()),
+                                PropertyFactory.circleOpacity(0.18f),
+                            ),
+                        )
+                        loaded.addLayer(
+                            CircleLayer("samar-dot", SOURCE_POSITION).withProperties(
+                                PropertyFactory.circleRadius(8f),
+                                PropertyFactory.circleColor(dot.toArgb()),
+                                PropertyFactory.circleStrokeWidth(3f),
+                                PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+                            ),
+                        )
+                        style = loaded
+                    }
                 }
             }
-        }
+        }.getOrNull()
     }
 
     DisposableEffect(lifecycle, view) {
+        if (view == null) return@DisposableEffect onDispose {}
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> view.onStart()
-                Lifecycle.Event.ON_RESUME -> view.onResume()
-                Lifecycle.Event.ON_PAUSE -> view.onPause()
-                Lifecycle.Event.ON_STOP -> view.onStop()
-                else -> Unit
+            runCatching {
+                when (event) {
+                    Lifecycle.Event.ON_START -> view.onStart()
+                    Lifecycle.Event.ON_RESUME -> view.onResume()
+                    Lifecycle.Event.ON_PAUSE -> view.onPause()
+                    Lifecycle.Event.ON_STOP -> view.onStop()
+                    else -> Unit
+                }
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
             state.map = null
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onPause()
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) view.onStop()
-            view.onDestroy()
+            runCatching {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onPause()
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) view.onStop()
+                view.onDestroy()
+            }
         }
     }
 
@@ -200,7 +207,9 @@ fun SamarMap(
             }
         },
     ) {
-        AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
+        if (view != null) {
+            AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
+        }
     }
 }
 

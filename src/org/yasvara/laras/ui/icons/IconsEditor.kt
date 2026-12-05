@@ -73,7 +73,7 @@ import org.yasvara.laras.ui.components.groupedShape
 @Composable
 fun IconsEditor(theme: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val icons = remember(context) { LauncherIcons(context, SettingsRepository(context.contentResolver)) }
+    val icons = remember(context) { LauncherIcons(context, SettingsRepository(context)) }
     val scope = rememberCoroutineScope()
     var shapes by remember { mutableStateOf<List<LauncherIcons.Shape>>(emptyList()) }
     var packs by remember { mutableStateOf<List<LauncherIcons.Pack>>(emptyList()) }

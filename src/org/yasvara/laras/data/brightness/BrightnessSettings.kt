@@ -86,7 +86,7 @@ data class BrightnessSettings(
 
     companion object {
         fun read(resolver: ContentResolver): BrightnessSettings {
-            fun str(key: String) = Settings.Secure.getString(resolver, key)?.trim()
+            fun str(key: String) = runCatching { Settings.Secure.getString(resolver, key)?.trim() }.getOrNull()
             fun int(key: String) = str(key)?.toIntOrNull()
             fun float(key: String) = str(key)?.toFloatOrNull()?.takeIf { it.isFinite() }
 

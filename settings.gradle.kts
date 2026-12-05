@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Laras"
+include(":app")

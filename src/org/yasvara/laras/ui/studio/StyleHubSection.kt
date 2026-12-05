@@ -50,15 +50,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.PathParser
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 import org.yasvara.laras.catalog.Prefs
 import org.yasvara.laras.catalog.Surface as StudioSurface
 import org.yasvara.laras.data.PrefSnapshot
@@ -192,7 +198,23 @@ fun StyleHubSection(
             }
         }
 
-        // 2. Row 1: Lock Screen Studio + Status Bar & QS Studio
+        // 2. Row 1: Lock Screen + Home Screen (Top Primary Surfaces right under Color)
+        val themeRoot = remember(rawTheme) {
+            rawTheme?.let { runCatching { JSONObject(it) }.getOrNull() }
+        }
+        val activeIconMask = remember(themeRoot) {
+            themeRoot?.optString("iconMask")?.takeIf { it.isNotBlank() }
+        }
+        val activeIconShapeLabel = remember(themeRoot) {
+            themeRoot?.optString("iconShape")?.takeIf { it.isNotBlank() }
+                ?.replace('_', ' ')
+                ?.replaceFirstChar { it.uppercase() }
+                ?: "Stock"
+        }
+        val homeMaskPath = remember(activeIconMask) {
+            activeIconMask?.let { runCatching { PathParser.createPathFromPathData(it).asComposePath() }.getOrNull() }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BentoCard(
                 title = "Lock Screen",
@@ -232,6 +254,80 @@ fun StyleHubSection(
                 }
             }
 
+            BentoCard(
+                title = "Home Screen",
+                subtitle = "$activeIconShapeLabel · Icons",
+                modifier = Modifier.weight(1f).testTag("style_home_screen_card"),
+                onClick = { onOpen(Route.Editor(StudioSurface.HOME_SCREEN)) },
+            ) {
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(86.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colors.surfaceContainerLowest),
+                ) {
+                    (device.homeWallpaper ?: device.wallpaper)?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            listOf(
+                                colors.primaryContainer,
+                                colors.secondaryContainer,
+                                colors.tertiaryContainer,
+                                colors.primary,
+                            ).forEach { tint ->
+                                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        val mask = homeMaskPath
+                                        if (mask != null) {
+                                            val scaled = Path().apply {
+                                                addPath(mask)
+                                                transform(Matrix().apply { scale(size.width / 100f, size.height / 100f) })
+                                            }
+                                            drawPath(scaled, tint)
+                                        } else {
+                                            drawCircle(tint)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height(16.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.24f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Row 2: Status & QS + Glass & Blur
+        val blurSec = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "blur") }
+        val blurName =
+            remember(blurSec) {
+                val sid = blurSec.optInt("surface", KacaPresetParams.ARCH_CRYSTAL_FROST)
+                KacaPresetParams.fromId(sid, blurSec.optString("custom", ""), isDark = true).label
+            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BentoCard(
                 title = "Status & QS",
                 modifier = Modifier.weight(1f),
@@ -293,6 +389,37 @@ fun StyleHubSection(
                                 color = colors.onSecondaryContainer,
                             )
                         }
+                    }
+                }
+            }
+
+            BentoCard(
+                title = "Glass & Blur",
+                subtitle = blurName,
+                modifier = Modifier.weight(1f),
+                onClick = { onOpen(Route.Editor(StudioSurface.GLASS_BLUR)) },
+            ) {
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(86.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF1E3A5F), Color(0xFF4C1D95), Color(0xFF0F766E))
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(width = 78.dp, height = 38.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.BlurOn, null, Modifier.size(22.dp), tint = Color.White)
                     }
                 }
             }
@@ -463,71 +590,7 @@ fun StyleHubSection(
             }
         }
 
-        HubSectionTitle("Glass, Boot & Offline Charging")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val blurSec = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "blur") }
-            val blurName =
-                remember(blurSec) {
-                    val sid = blurSec.optInt("surface", KacaPresetParams.ARCH_CRYSTAL_FROST)
-                    KacaPresetParams.fromId(sid, blurSec.optString("custom", ""), isDark = true).label
-                }
-            BentoCard(
-                title = "Glass & Blur",
-                subtitle = blurName,
-                modifier = Modifier.weight(1f),
-                onClick = { onOpen(Route.Editor(StudioSurface.GLASS_BLUR)) },
-            ) {
-                Box(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .height(74.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF1E3A5F), Color(0xFF4C1D95), Color(0xFF0F766E))
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier.size(width = 78.dp, height = 38.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.BlurOn, null, Modifier.size(22.dp), tint = Color.White)
-                    }
-                }
-            }
-
-            BentoCard(
-                title = "Offline Charging",
-                subtitle = charger.optString("style", "aosp").replace('_', ' '),
-                modifier = Modifier.weight(1f),
-                onClick = { onOpen(Route.Editor(StudioSurface.CHARGING_EFFECTS)) },
-            ) {
-                Box(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .height(74.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF060B0A))
-                            .border(1.dp, Color(0xFF34D399).copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.size(24.dp), tint = Color(0xFF34D399))
-                        Text("OFFLINE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-            }
-        }
-
+        HubSectionTitle("Boot, Offline Charging & Audio")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BentoCard(
                 title = "Boot & LiveBoot",
@@ -594,63 +657,54 @@ fun StyleHubSection(
             }
 
             BentoCard(
-                title = "System Sounds",
-                subtitle = sounds.optString("preset", "aosp").replaceFirstChar { it.uppercase() },
+                title = "Offline Charging",
+                subtitle = charger.optString("style", "aosp").replace('_', ' '),
                 modifier = Modifier.weight(1f),
-                onClick = { onOpen(Route.Editor(StudioSurface.SYSTEM_SOUNDS)) },
+                onClick = { onOpen(Route.Editor(StudioSurface.CHARGING_EFFECTS)) },
             ) {
                 Box(
                     modifier =
                         Modifier.fillMaxWidth()
                             .height(74.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(colors.surfaceContainerLowest),
+                            .background(Color(0xFF060B0A))
+                            .border(1.dp, Color(0xFF34D399).copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.VolumeUp, null, Modifier.size(22.dp), tint = colors.primary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf(12.dp, 24.dp, 18.dp, 28.dp, 14.dp).forEach { h ->
-                                Box(Modifier.width(4.dp).height(h).clip(CircleShape).background(colors.primary))
-                            }
-                        }
+                        Icon(Icons.Rounded.BatteryChargingFull, null, Modifier.size(24.dp), tint = Color(0xFF34D399))
+                        Text("OFFLINE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
         }
 
-        // 5. Home & App Icons
-        HubSectionTitle("Launcher")
         BentoCard(
-            title = "Home & App Icons",
-            subtitle = "Icon shape, packs & themed icons",
+            title = "System Sounds",
+            subtitle = sounds.optString("preset", "aosp").replaceFirstChar { it.uppercase() },
             modifier = Modifier.fillMaxWidth(),
-            onClick = { onOpen(Route.Editor(StudioSurface.HOME_SCREEN)) },
+            onClick = { onOpen(Route.Editor(StudioSurface.SYSTEM_SOUNDS)) },
         ) {
-            Row(
+            Box(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .height(62.dp)
+                        .height(64.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(colors.surfaceContainerLowest)
-                        .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
+                        .background(colors.surfaceContainerLowest),
+                contentAlignment = Alignment.Center,
             ) {
-                listOf(
-                    Icons.Rounded.TouchApp to colors.primaryContainer,
-                    Icons.Rounded.WbSunny to colors.secondaryContainer,
-                    Icons.Rounded.Brightness2 to colors.tertiaryContainer,
-                    Icons.Rounded.PowerSettingsNew to colors.primaryContainer,
-                ).forEach { (ic, bg) ->
-                    Box(
-                        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(bg),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(ic, null, Modifier.size(18.dp), tint = colors.onSurface)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.VolumeUp, null, Modifier.size(22.dp), tint = colors.primary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(12.dp, 24.dp, 18.dp, 28.dp, 14.dp, 22.dp, 16.dp).forEach { h ->
+                            Box(Modifier.width(4.dp).height(h).clip(CircleShape).background(colors.primary))
+                        }
                     }
                 }
             }

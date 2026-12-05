@@ -14,19 +14,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import android.security.yasvara.YasvaraSpoofProfiles.Profile
 import org.yasvara.laras.data.integrity.AppProfilesRepository
+import org.yasvara.laras.data.integrity.AppSpoofProfile
 import org.yasvara.laras.data.integrity.IntegrityKeys
 import org.yasvara.laras.data.integrity.SecureStore
 
-class Assignment(val packageName: String, val label: String, val profile: Profile?)
+class Assignment(val packageName: String, val label: String, val profile: AppSpoofProfile?)
 
 data class AppsUi(
     val photos: Boolean = true,
     val snapchat: Boolean = true,
     val spoofMode: Int = IntegrityKeys.MODE_AUTO,
     val assignments: List<Assignment> = emptyList(),
-    val profiles: List<Profile> = emptyList(),
+    val profiles: List<AppSpoofProfile> = emptyList(),
 )
 
 class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -55,18 +55,20 @@ class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun edit(block: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            block()
+            runCatching { block() }
             reload()
         }
     }
 
     private fun reload() {
         viewModelScope.launch(Dispatchers.IO) {
-            val assignments = repository.assignments().map { (pkg, id) ->
-                Assignment(pkg, labelOf(pkg) ?: pkg, repository.profile(id))
-            }.sortedBy { it.label.lowercase() }
-            _state.update {
-                AppsUi(repository.photos, repository.snapchat, repository.spoofMode, assignments, repository.profiles())
+            runCatching {
+                val assignments = repository.assignments().map { (pkg, id) ->
+                    Assignment(pkg, labelOf(pkg) ?: pkg, repository.profile(id))
+                }.sortedBy { it.label.lowercase() }
+                _state.update {
+                    AppsUi(repository.photos, repository.snapchat, repository.spoofMode, assignments, repository.profiles())
+                }
             }
         }
     }

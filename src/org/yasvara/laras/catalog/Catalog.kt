@@ -281,7 +281,9 @@ object Prefs {
 }
 
 /** Whether the device storage is encrypted (`ro.crypto.state`), fixed for a boot. */
-private val DEVICE_ENCRYPTED = SystemProperties.get("ro.crypto.state") == "encrypted"
+private val DEVICE_ENCRYPTED = runCatching {
+    SystemProperties.get("ro.crypto.state") == "encrypted"
+}.getOrDefault(true)
 
 class Entry(
     val pref: Pref<*>,

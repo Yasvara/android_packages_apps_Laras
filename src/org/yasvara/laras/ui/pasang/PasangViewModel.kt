@@ -34,7 +34,7 @@ data class PasangUiState(
     val buildDisplay: String = Build.DISPLAY,
     val securityPatch: String = Build.VERSION.SECURITY_PATCH,
     val isDevVisible: Boolean = false,
-    val isDebuggableBuild: Boolean = Build.IS_DEBUGGABLE,
+    val isDebuggableBuild: Boolean = runCatching { Build.IS_DEBUGGABLE }.getOrDefault(false),
     val slotInfo: PasangSlotInfo = PasangSlotInfo(),
     val status: PasangStatus = PasangStatus(),
     val selectedPath: String? = null,

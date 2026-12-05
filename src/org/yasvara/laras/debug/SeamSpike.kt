@@ -31,8 +31,10 @@ object SeamSpike {
     private const val KEY_IDS = "ids"
     private const val KEY_VALUES = "values"
 
+    private fun isDebuggable(): Boolean = runCatching { Build.IS_DEBUGGABLE }.getOrDefault(false)
+
     fun handle(context: Context, intent: Intent?) {
-        if (!Build.IS_DEBUGGABLE) return
+        if (!isDebuggable()) return
         val command = intent?.getStringExtra(EXTRA) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         when (command) {
@@ -52,7 +54,7 @@ object SeamSpike {
 
     /** Extra preview request keys for the active spike, or none. */
     fun previewExtras(context: Context): Bundle {
-        if (!Build.IS_DEBUGGABLE) return Bundle.EMPTY
+        if (!isDebuggable()) return Bundle.EMPTY
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seam = prefs.getString(KEY_SEAM, null) ?: return Bundle.EMPTY
         val ids = prefs.getString(KEY_IDS, null)?.split(",")?.map(String::toInt) ?: return Bundle.EMPTY
@@ -67,7 +69,7 @@ object SeamSpike {
 
     /** Logs where [view] sits on screen, so the script can crop its screenshots to the canvas. */
     fun reportCanvas(view: View) {
-        if (!Build.IS_DEBUGGABLE) return
+        if (!isDebuggable()) return
         view.post {
             val bounds = Rect()
             if (view.getGlobalVisibleRect(bounds)) Log.i(TAG, "canvas=${bounds.flattenToString()}")

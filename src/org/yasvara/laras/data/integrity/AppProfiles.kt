@@ -6,7 +6,8 @@ package org.yasvara.laras.data.integrity
 
 import android.content.Context
 import android.security.yasvara.YasvaraSpoofProfiles
-import android.security.yasvara.YasvaraSpoofProfiles.Profile
+
+data class AppSpoofProfile(val id: String, val name: String)
 
 /** Per-app spoofing outside Play Integrity: Photos, Snapchat and user-chosen apps. */
 class AppProfilesRepository(private val context: Context, private val store: SecureStore) {
@@ -37,16 +38,25 @@ class AppProfilesRepository(private val context: Context, private val store: Sec
         }
 
     /** Every identity an app can be shown (the engine's table, shared with Pentas). */
-    fun profiles(): List<Profile> = YasvaraSpoofProfiles.all(context.contentResolver)
+    fun profiles(): List<AppSpoofProfile> = runCatching {
+        YasvaraSpoofProfiles.all(context.contentResolver).map { AppSpoofProfile(it.id, it.name) }
+    }.getOrDefault(emptyList())
 
-    fun profile(id: String): Profile? = YasvaraSpoofProfiles.find(context.contentResolver, id)
+    fun profile(id: String): AppSpoofProfile? = runCatching {
+        YasvaraSpoofProfiles.find(context.contentResolver, id)?.let { AppSpoofProfile(it.id, it.name) }
+    }.getOrNull()
 
-    fun assignments(): Map<String, String> = YasvaraSpoofProfiles.assignments(context.contentResolver)
+    fun assignments(): Map<String, String> = runCatching {
+        YasvaraSpoofProfiles.assignments(context.contentResolver)
+    }.getOrDefault(emptyMap())
 
-    fun assign(packageName: String, profileId: String) =
-        YasvaraSpoofProfiles.assign(context, packageName, profileId)
+    fun assign(packageName: String, profileId: String) {
+        runCatching { YasvaraSpoofProfiles.assign(context, packageName, profileId) }
+    }
 
-    fun unassign(packageName: String) = YasvaraSpoofProfiles.assign(context, packageName, null)
+    fun unassign(packageName: String) {
+        runCatching { YasvaraSpoofProfiles.assign(context, packageName, null) }
+    }
 
     companion object {
         const val PHOTOS = "com.google.android.apps.photos"

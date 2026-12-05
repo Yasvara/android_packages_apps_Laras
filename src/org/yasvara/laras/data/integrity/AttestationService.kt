@@ -19,7 +19,7 @@ object AttestationService {
     fun get(): IYasvaraAttestation? = try {
         val binder: IBinder = ServiceManager.getService(NAME) ?: return null
         IYasvaraAttestation.Stub.asInterface(binder)
-    } catch (_: Exception) { null }
+    } catch (_: Throwable) { null }
 
     data class RemoteInfo(
         val algorithm: String,
@@ -58,7 +58,7 @@ object AttestationService {
     fun info(): RemoteInfo? {
         val raw = try {
             get()?.keyboxInfo.orEmpty()
-        } catch (_: Exception) { return null }
+        } catch (_: Throwable) { return null }
         return parseRemoteInfo(raw)
     }
 
@@ -66,7 +66,7 @@ object AttestationService {
     fun inspectKeybox(rawXml: String, requirePrivateKey: Boolean): InspectResult? {
         val raw = try {
             get()?.inspectKeybox(rawXml, requirePrivateKey).orEmpty()
-        } catch (_: Exception) { return null }
+        } catch (_: Throwable) { return null }
         if (raw.isEmpty()) return null
         return try {
             val o = JSONObject(raw)
@@ -94,7 +94,7 @@ object AttestationService {
     fun status(): RuntimeStatus? {
         val raw = try {
             get()?.status.orEmpty()
-        } catch (_: Exception) { return null }
+        } catch (_: Throwable) { return null }
         if (raw.isEmpty()) return null
         return try {
             val o = JSONObject(raw)
@@ -113,12 +113,12 @@ object AttestationService {
     /** Bumps purge generation and restarts GMS / Play Store / GSF to clear stale integrity caches. */
     fun purgeIntegrityCache(): Int = try {
         get()?.purgeIntegrityCache() ?: -1
-    } catch (_: Exception) { -1 }
+    } catch (_: Throwable) { -1 }
 
     /** True when the write path (install/remove) is available to us. */
     fun canWrite(context: android.content.Context): Boolean = try {
         get() != null && context.checkSelfPermission(
             YasvaraIntegrityContract.PERMISSION_WRITE) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-    } catch (_: Exception) { false }
+    } catch (_: Throwable) { false }
 }

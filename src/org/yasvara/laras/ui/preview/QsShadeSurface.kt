@@ -109,8 +109,8 @@ class QsShadeRenderer(private val context: Context) {
                 runCatching {
                     context.contentResolver.call(AUTHORITY, METHOD_PREVIEW, null, req)
                 }.getOrNull()
-            val rendered = result?.getParcelable(KEY_SURFACE_PACKAGE, SurfacePackage::class.java)
-            val reply = result?.getParcelable(KEY_CALLBACK, Message::class.java)?.replyTo
+            val rendered = result?.let { getParcelableCompat(it, KEY_SURFACE_PACKAGE, SurfacePackage::class.java) }
+            val reply = result?.let { getParcelableCompat(it, KEY_CALLBACK, Message::class.java) }?.replyTo
             view.post {
                 if (closed) {
                     rendered?.release()

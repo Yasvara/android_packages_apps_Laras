@@ -60,7 +60,7 @@ import org.yasvara.laras.ui.components.groupedShape
 fun LabSection(prefs: PrefSnapshot, editor: PrefEditor, viewModel: LarasViewModel) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         AdvancedGate(prefs, editor)
-        if (Build.IS_DEBUGGABLE) ThemeTestTools(prefs, viewModel)
+        if (runCatching { Build.IS_DEBUGGABLE }.getOrDefault(false)) ThemeTestTools(prefs, viewModel)
     }
 }
 

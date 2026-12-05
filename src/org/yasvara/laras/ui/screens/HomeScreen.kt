@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -145,7 +146,7 @@ private val SEARCH_DESTINATIONS = listOf(
     FeatureDestination(R.string.surface_boot, R.string.surface_boot_summary, Route.Editor(Surface.BOOT_LIVEBOOT), listOf("boot", "liveboot", "dmesg", "logcat", "bootanimation", "ytheme")),
     FeatureDestination(R.string.surface_charging, R.string.surface_charging_summary, Route.Editor(Surface.CHARGING_EFFECTS), listOf("offline charger", "charger", "powered off", "battery animation")),
     FeatureDestination(R.string.surface_sounds, R.string.surface_sounds_summary, Route.Editor(Surface.SYSTEM_SOUNDS), listOf("sound", "wake sound", "sleep sound", "charging sound", "audio")),
-    FeatureDestination(R.string.surface_home_screen, R.string.surface_home_screen_summary, Route.Editor(Surface.HOME_SCREEN), listOf("home", "launcher", "icon pack", "shape")),
+    FeatureDestination(R.string.surface_home_screen, R.string.surface_home_screen_summary, Route.Editor(Surface.HOME_SCREEN), listOf("home", "launcher", "icon pack", "shape", "themed icons", "parallax", "desktop")),
     FeatureDestination(R.string.group_integrity, R.string.group_integrity_summary, Route.Group(SystemGroup.INTEGRITY), listOf("pif", "keybox", "play integrity", "strong", "attestation")),
     FeatureDestination(R.string.targets_title, R.string.targets_manage, Route.TargetApps, listOf("trickystore", "keybox")),
     FeatureDestination(R.string.akar_title, R.string.akar_entry_summary, Route.Akar(), listOf("root", "su", "superuser", "shell", "adb")),

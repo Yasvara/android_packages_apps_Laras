@@ -107,7 +107,7 @@ object VisibilitySuggestions {
 class AppVisibilityRepository(private val context: Context) {
     private fun service(): IYasvaraAppVisibility? = try {
         ServiceManager.getService(SERVICE)?.let(IYasvaraAppVisibility.Stub::asInterface)
-    } catch (_: RuntimeException) {
+    } catch (_: Throwable) {
         null
     }
 

@@ -57,13 +57,13 @@ data class SamarApp(
 class SamarRepository(private val context: Context) {
     private fun service(): IYasvaraSamar? = try {
         ServiceManager.getService(SERVICE)?.let(IYasvaraSamar.Stub::asInterface)
-    } catch (e: RuntimeException) {
+    } catch (_: Throwable) {
         null
     }
 
     private inline fun <T> call(fallback: T, block: (IYasvaraSamar) -> T): T = try {
         service()?.let(block) ?: fallback
-    } catch (e: Exception) {
+    } catch (_: Throwable) {
         fallback
     }
 
@@ -164,7 +164,13 @@ class SamarRepository(private val context: Context) {
             }
             .toMap()
         val pm = context.packageManager
-        return pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+        @Suppress("DEPRECATION")
+        val packages = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+        } else {
+            pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        }
+        return packages
             .filter { info ->
                 val app = info.applicationInfo ?: return@filter false
                 app.uid >= android.os.Process.FIRST_APPLICATION_UID &&

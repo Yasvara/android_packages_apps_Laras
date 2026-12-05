@@ -122,14 +122,14 @@ class StatusBarRenderer(context: Context, private val samples: StatusBarSamples?
             when (message.what) {
                 MESSAGE_YAS_BOUNDS -> message.data.getBundle(KEY_YAS_BOUNDS)?.let { bundle ->
                     parts = bundle.keySet().mapNotNull { key ->
-                        bundle.getParcelable(key, Rect::class.java)?.let { key to it }
+                        getParcelableCompat(bundle, key, Rect::class.java)?.let { key to it }
                     }.toMap()
                 }
                 MESSAGE_YAS_SAMPLE_RESULT -> {
                     val data = message.data
                     val kind = data.getString(KEY_KIND)
                     val value = data.getString(KEY_VALUE)
-                    val bitmap = data.getParcelable(KEY_BITMAP, Bitmap::class.java)
+                    val bitmap = getParcelableCompat(data, KEY_BITMAP, Bitmap::class.java)
                     if (kind != null && value != null && bitmap != null) samples?.put(kind, value, bitmap)
                 }
             }
@@ -201,8 +201,8 @@ class StatusBarRenderer(context: Context, private val samples: StatusBarSamples?
     }
 
     private fun deliver(result: Bundle?) {
-        val rendered = result?.getParcelable(KEY_SURFACE_PACKAGE, SurfacePackage::class.java)
-        val messenger = result?.getParcelable(KEY_CALLBACK, Message::class.java)?.replyTo
+        val rendered = result?.let { getParcelableCompat(it, KEY_SURFACE_PACKAGE, SurfacePackage::class.java) }
+        val messenger = result?.let { getParcelableCompat(it, KEY_CALLBACK, Message::class.java) }?.replyTo
         if (closed) {
             messenger?.let { runCatching { it.send(Message.obtain(null, MESSAGE_DESTROY)) } }
             rendered?.release()
@@ -295,7 +295,13 @@ fun ShadePreview(
         delay(SAMPLE_SETTLE_MS)
         renderer.requestSamples(SampleKind.entries)
     }
-    val barHeight = remember(context) { SystemBarUtils.getStatusBarHeight(context) }
+    val barHeight = remember(context) {
+        runCatching { SystemBarUtils.getStatusBarHeight(context) }.getOrElse {
+            val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resId != 0) context.resources.getDimensionPixelSize(resId)
+            else (24f * context.resources.displayMetrics.density).toInt()
+        }
+    }
     val motion = MaterialTheme.motionScheme
     val rawTheme = prefs?.get(Prefs.theme)
     val qs = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "qs") }

@@ -9,8 +9,11 @@ object SaringNative {
     /** Per input: block, allow, deny, third party, pop-up, cosmetic, unsupported. */
     const val COUNTS = 7
 
-    init {
+    val loaded: Boolean = try {
         System.loadLibrary("saring_jni")
+        true
+    } catch (_: Throwable) {
+        false
     }
 
     /** Returns the entry count followed by [COUNTS] numbers per input, or null on failure. */

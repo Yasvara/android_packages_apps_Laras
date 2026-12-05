@@ -100,12 +100,19 @@ class AppUpdatesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        app.registerReceiver(resultReceiver, IntentFilter(ACTION_ROLLBACK_RESULT),
-            Context.RECEIVER_NOT_EXPORTED)
+        runCatching {
+            val filter = IntentFilter(ACTION_ROLLBACK_RESULT)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                app.registerReceiver(resultReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                app.registerReceiver(resultReceiver, filter)
+            }
+        }
     }
 
     override fun onCleared() {
-        getApplication<Application>().unregisterReceiver(resultReceiver)
+        runCatching { getApplication<Application>().unregisterReceiver(resultReceiver) }
     }
 
     fun load(includeCore: Boolean) {

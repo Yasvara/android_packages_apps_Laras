@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -49,43 +50,62 @@ data class DeviceState(
 fun rememberDeviceState(): DeviceState {
     val context = LocalContext.current
     val displaySize = remember(context) {
-        val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-        IntSize(bounds.width(), bounds.height())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+            IntSize(bounds.width(), bounds.height())
+        } else {
+            val dm = context.resources.displayMetrics
+            IntSize(dm.widthPixels, dm.heightPixels)
+        }
     }
     val wallpapers by produceState(Wallpapers(), displaySize) {
         suspend fun load() {
             value = withContext(Dispatchers.IO) {
-                val manager = WallpaperManager.getInstance(context)
-                val home = loadWallpaper(context, displaySize, WallpaperManager.FLAG_SYSTEM)
-                val separateLock = manager.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
-                Wallpapers(
-                    lock = if (separateLock) {
-                        loadWallpaper(context, displaySize, WallpaperManager.FLAG_LOCK)
-                    } else {
-                        home
-                    },
-                    home = home,
-                )
+                runCatching {
+                    val manager = WallpaperManager.getInstance(context)
+                    val home = loadWallpaper(context, displaySize, WallpaperManager.FLAG_SYSTEM)
+                    val separateLock = manager.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
+                    Wallpapers(
+                        lock = if (separateLock) {
+                            loadWallpaper(context, displaySize, WallpaperManager.FLAG_LOCK)
+                        } else {
+                            home
+                        },
+                        home = home,
+                    )
+                }.getOrDefault(Wallpapers())
             }
         }
         load()
         // Reload on both color extraction AND ACTION_WALLPAPER_CHANGED (re-panning/re-cropping
         // the same image keeps identical colors, so the broadcast is required).
         val manager = WallpaperManager.getInstance(context)
-        val listener = WallpaperManager.OnColorsChangedListener { _, _ -> launch { load() } }
-        manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+        val listener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            WallpaperManager.OnColorsChangedListener { _, _ -> launch { load() } }.also {
+                runCatching { manager.addOnColorsChangedListener(it, Handler(Looper.getMainLooper())) }
+            }
+        } else null
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
                 launch { load() }
             }
         }
-        context.registerReceiver(
-            receiver,
-            IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
-            Context.RECEIVER_EXPORTED,
-        )
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(
+                    receiver,
+                    IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
+                    Context.RECEIVER_EXPORTED,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED))
+            }
+        }
         awaitDispose {
-            manager.removeOnColorsChangedListener(listener)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && listener != null) {
+                runCatching { manager.removeOnColorsChangedListener(listener) }
+            }
             runCatching { context.unregisterReceiver(receiver) }
         }
     }

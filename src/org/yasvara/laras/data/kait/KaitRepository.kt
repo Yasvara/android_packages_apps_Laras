@@ -62,7 +62,7 @@ data class ScopeApp(
  */
 class KaitRepository(private val context: Context) {
     private val pm = context.packageManager
-    private val userId = UserHandle.myUserId()
+    private val userId = runCatching { UserHandle.myUserId() }.getOrDefault(0)
 
     @Volatile private var cached: IYasvaraKait? = null
 
@@ -72,14 +72,14 @@ class KaitRepository(private val context: Context) {
     }
 
     private fun connect(): IYasvaraKait? {
-        val activity: IBinder = ServiceManager.getService("activity") ?: return null
+        val activity: IBinder = runCatching { ServiceManager.getService("activity") }.getOrNull() ?: return null
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
         return try {
             if (!activity.transact(MANAGE_CODE, data, reply, 0)) return null
             reply.readException()
             reply.readStrongBinder()?.let(IYasvaraKait.Stub::asInterface)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "Kait runtime unreachable", e)
             null
         } finally {
@@ -175,7 +175,10 @@ class KaitRepository(private val context: Context) {
                 PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS,
             ).map { it.activityInfo.packageName }.toSet()
             pm.getInstalledApplications(0)
-                .filter { it.packageName != SELF && UserHandle.getAppId(it.uid) >= FIRST_APP_ID }
+                .filter { info ->
+                    val appId = runCatching { UserHandle.getAppId(info.uid) }.getOrElse { info.uid % 100000 }
+                    info.packageName != SELF && appId >= FIRST_APP_ID
+                }
                 .mapNotNull { info ->
                     val system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
                     val listed = info.packageName in pinned ||

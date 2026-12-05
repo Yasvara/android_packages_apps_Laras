@@ -1466,11 +1466,13 @@ fun QsGlassVisualPickerPanel(
 
     var brightnessMode by remember {
         mutableIntStateOf(
-            android.provider.Settings.Secure.getInt(
-                resolver,
-                com.android.internal.yasvara.YasvaraSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER,
-                1,
-            ).coerceIn(0, 2)
+            runCatching {
+                android.provider.Settings.Secure.getInt(
+                    resolver,
+                    com.android.internal.yasvara.YasvaraSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER,
+                    1,
+                )
+            }.getOrDefault(1).coerceIn(0, 2)
         )
     }
 

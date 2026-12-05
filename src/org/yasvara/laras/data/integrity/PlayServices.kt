@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object PlayServices {
     private val PACKAGES = listOf(
-        YasvaraSpoofEngine.PKG_GMS,
-        YasvaraSpoofEngine.PKG_VENDING,
-        YasvaraSpoofEngine.PKG_GSF,
+        runCatching { YasvaraSpoofEngine.PKG_GMS }.getOrDefault("com.google.android.gms"),
+        runCatching { YasvaraSpoofEngine.PKG_VENDING }.getOrDefault("com.android.vending"),
+        runCatching { YasvaraSpoofEngine.PKG_GSF }.getOrDefault("com.google.android.gsf"),
     )
 
     private val _restartPending = MutableStateFlow(false)

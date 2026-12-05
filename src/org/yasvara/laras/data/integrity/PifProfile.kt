@@ -124,7 +124,7 @@ class PifProfile private constructor(private val fields: Map<String, String>) {
         }
 
         internal fun inferReleaseFromBuildId(buildId: String): String? {
-            val ver = YasvaraSpoofEngine.inferVersionFromBuildId(buildId) ?: return null
+            val ver = runCatching { YasvaraSpoofEngine.inferVersionFromBuildId(buildId) }.getOrNull() ?: return null
             val major = ver / 10000
             return if (major > 0) major.toString() else null
         }

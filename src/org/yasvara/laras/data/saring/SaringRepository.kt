@@ -68,7 +68,7 @@ class SaringRepository(private val context: Context) {
 
     private fun service(): IYasvaraSaring? = try {
         ServiceManager.getService(SERVICE)?.let(IYasvaraSaring.Stub::asInterface)
-    } catch (e: RuntimeException) {
+    } catch (_: Throwable) {
         null
     }
 
@@ -139,7 +139,7 @@ class SaringRepository(private val context: Context) {
             rejectCause = cause,
             inService = registered,
         )
-    } catch (e: Exception) {
+    } catch (_: Throwable) {
         RadioCeirStatus()
     }
 
@@ -200,7 +200,8 @@ class SaringRepository(private val context: Context) {
             if (p.size < 4) return@mapNotNull null
             val uid = p[1].toIntOrNull() ?: return@mapNotNull null
             val pkg = owners.getOrPut(uid) {
-                if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) ""
+                val appId = runCatching { UserHandle.getAppId(uid) }.getOrElse { uid % 100000 }
+                if (appId < Process.FIRST_APPLICATION_UID) ""
                 else pm.getPackagesForUid(uid)?.firstOrNull().orEmpty()
             }
             Refusal(p[0].toLongOrNull() ?: 0, uid, p[2].toIntOrNull() ?: 1, p[3], pkg)
@@ -293,9 +294,11 @@ class SaringRepository(private val context: Context) {
         )
         inputs += owner.path
 
+        if (!SaringNative.loaded) return -1
         val out = File(context.cacheDir, "names.bin")
-        val counts = SaringNative.compile(inputs.toTypedArray(), out.path, System.currentTimeMillis() / 1000)
-            ?: return -1
+        val counts = runCatching {
+            SaringNative.compile(inputs.toTypedArray(), out.path, System.currentTimeMillis() / 1000)
+        }.getOrNull() ?: return -1
         val edit = prefs.edit()
         for (source in Category.entries.flatMap { it.sources }) {
             edit.remove("rules:" + source.id).remove("skipped:" + source.id)

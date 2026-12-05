@@ -27,20 +27,27 @@ import org.yasvara.laras.data.theme.ThemeCommitter
 import org.yasvara.laras.data.theme.ThemeTransitionClient
 
 class LarasViewModel(app: Application) : AndroidViewModel(app), PrefEditor {
-    private val repository = SettingsRepository(app.contentResolver)
+    private val repository = SettingsRepository(app)
     private val themeCommitter = ThemeCommitter(SettingsThemeStore(repository))
 
     /** Applies theme changes atomically, behind SystemUI's reveal transition. */
     val themes = ThemeApplier(themeCommitter, ThemeTransitionClient(app))
 
     fun canUndoTheme(): Boolean = themeCommitter.canUndo()
-    private val _prefs = MutableStateFlow(repository.snapshot(Catalog.observed))
+    private val _prefs = MutableStateFlow(
+        runCatching { repository.snapshot(Catalog.observed) }
+            .getOrElse { PrefSnapshot(emptyMap()) },
+    )
 
     /** Current values of every catalogued setting, including changes made outside Laras. */
     val prefs: StateFlow<PrefSnapshot> = _prefs.asStateFlow()
 
     init {
-        viewModelScope.launch { repository.observe(Catalog.observed).collect { _prefs.value = it } }
+        viewModelScope.launch {
+            runCatching {
+                repository.observe(Catalog.observed).collect { _prefs.value = it }
+            }.onFailure { Log.w(TAG, "Preference observer stopped", it) }
+        }
     }
 
     /** Applies [value] to the UI at once; the provider write follows off the main thread. */
@@ -49,11 +56,15 @@ class LarasViewModel(app: Application) : AndroidViewModel(app), PrefEditor {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 repository.write(pref, value)
-            } catch (e: IllegalArgumentException) {
-                // The provider's validator refused the value (e.g. an older platform build):
-                // show what is really stored instead of taking Laras down.
-                Log.w(TAG, "${pref.key} refused $value", e)
-                _prefs.value = repository.snapshot(Catalog.observed)
+            } catch (e: Exception) {
+                if (e is IllegalArgumentException || e is SecurityException) {
+                    // The provider refused the value or WRITE_SECURE_SETTINGS is not granted:
+                    // keep Laras alive instead of crashing.
+                    Log.w(TAG, "${pref.key} refused $value", e)
+                    _prefs.value = repository.snapshot(Catalog.observed)
+                } else {
+                    throw e
+                }
             }
         }
     }

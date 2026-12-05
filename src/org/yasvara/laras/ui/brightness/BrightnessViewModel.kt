@@ -109,13 +109,15 @@ class BrightnessViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         for (key in BRIGHTNESS_KEYS) {
-            resolver.registerContentObserver(Settings.Secure.getUriFor(key), false, observer)
+            runCatching {
+                resolver.registerContentObserver(Settings.Secure.getUriFor(key), false, observer)
+            }
         }
         refresh()
     }
 
     override fun onCleared() {
-        resolver.unregisterContentObserver(observer)
+        runCatching { resolver.unregisterContentObserver(observer) }
     }
 
     fun refresh() {
@@ -234,7 +236,9 @@ class BrightnessViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(settings = transform(it.settings)) }
                 val values = buildMap<String, String?>(keys)
                 withContext(Dispatchers.IO) {
-                    for ((key, value) in values) Settings.Secure.putString(resolver, key, value)
+                    for ((key, value) in values) {
+                        runCatching { Settings.Secure.putString(resolver, key, value) }
+                    }
                 }
             }
         }

@@ -278,18 +278,31 @@ private data class KeyguardMetrics(
 private fun rememberKeyguardMetrics(): KeyguardMetrics {
     val context = LocalContext.current
     val density = LocalDensity.current
-    return remember(context, density) {
+    val colors = MaterialTheme.colorScheme
+    return remember(context, density, colors) {
         val systemUi = SystemUiResources(context)
+        val statusBarPx = runCatching { SystemBarUtils.getStatusBarHeight(context) }
+            .getOrElse {
+                val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+                if (resId != 0) context.resources.getDimensionPixelSize(resId)
+                else (24f * context.resources.displayMetrics.density).toInt()
+            }
         with(density) {
             KeyguardMetrics(
-                statusBar = SystemBarUtils.getStatusBarHeight(context).toDp(),
-                notificationCorner = systemUi.dimen("notification_corner_radius"),
-                notificationMargin = systemUi.dimen("notification_side_paddings_single"),
-                // The framework colours SystemUI paints notification rows with, so the user's
-                // theme overlays (such as pure black) apply here too.
-                notificationBackground = Color(context.getColor(InternalR.color.materialColorSurfaceContainerHigh)),
-                notificationTitle = Color(context.getColor(InternalR.color.materialColorOnSurface)),
-                notificationText = Color(context.getColor(InternalR.color.materialColorOnSurfaceVariant)),
+                statusBar = statusBarPx.toDp(),
+                notificationCorner = systemUi.dimen("notification_corner_radius").takeIf { it > 0.dp } ?: 24.dp,
+                notificationMargin = systemUi.dimen("notification_side_paddings_single").takeIf { it > 0.dp } ?: 16.dp,
+                // The framework colours SystemUI paints notification rows with, falling back to
+                // MaterialTheme when internal framework resource IDs differ on stock Android.
+                notificationBackground = runCatching {
+                    Color(context.getColor(InternalR.color.materialColorSurfaceContainerHigh))
+                }.getOrDefault(colors.surfaceContainerHigh),
+                notificationTitle = runCatching {
+                    Color(context.getColor(InternalR.color.materialColorOnSurface))
+                }.getOrDefault(colors.onSurface),
+                notificationText = runCatching {
+                    Color(context.getColor(InternalR.color.materialColorOnSurfaceVariant))
+                }.getOrDefault(colors.onSurfaceVariant),
             )
         }
     }

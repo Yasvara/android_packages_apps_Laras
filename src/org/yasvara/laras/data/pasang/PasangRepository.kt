@@ -145,10 +145,10 @@ data class PasangOverlayCleanResult(
 )
 
 data class PasangDevOptions(
-    val autoCleanOverlay: Boolean = Build.IS_DEBUGGABLE,
+    val autoCleanOverlay: Boolean = isDebuggableBuild(),
     val enableExtentAliasing: Boolean = true,
     val fastVerify: Boolean = false,
-    val allowDevKey: Boolean = Build.IS_DEBUGGABLE,
+    val allowDevKey: Boolean = isDebuggableBuild(),
 ) {
     fun toOptionsJson(isDevBuild: Boolean): String = JSONObject().apply {
         put("clean_overlay", autoCleanOverlay)
@@ -159,25 +159,32 @@ data class PasangDevOptions(
     }.toString()
 }
 
+private fun isDebuggableBuild(): Boolean = runCatching { Build.IS_DEBUGGABLE }.getOrDefault(false)
+
 class PasangRepository(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun isDevSectionVisible(): Boolean {
-        if (Build.IS_DEBUGGABLE) return true
-        return Settings.Global.getInt(
-            context.contentResolver,
-            Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
-            0,
-        ) == 1
+        if (isDebuggableBuild()) return true
+        return runCatching {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
+                0,
+            ) == 1
+        }.getOrDefault(false)
     }
 
-    fun loadDevOptions(): PasangDevOptions = PasangDevOptions(
-        autoCleanOverlay = prefs.getBoolean(KEY_AUTO_CLEAN_OVERLAY, Build.IS_DEBUGGABLE),
-        enableExtentAliasing = prefs.getBoolean(KEY_EXTENT_ALIASING, true),
-        fastVerify = Build.IS_DEBUGGABLE && prefs.getBoolean(KEY_FAST_VERIFY, false),
-        allowDevKey = Build.IS_DEBUGGABLE && prefs.getBoolean(KEY_ALLOW_DEV_KEY, Build.IS_DEBUGGABLE),
-    )
+    fun loadDevOptions(): PasangDevOptions {
+        val debug = isDebuggableBuild()
+        return PasangDevOptions(
+            autoCleanOverlay = prefs.getBoolean(KEY_AUTO_CLEAN_OVERLAY, debug),
+            enableExtentAliasing = prefs.getBoolean(KEY_EXTENT_ALIASING, true),
+            fastVerify = debug && prefs.getBoolean(KEY_FAST_VERIFY, false),
+            allowDevKey = debug && prefs.getBoolean(KEY_ALLOW_DEV_KEY, debug),
+        )
+    }
 
     fun saveDevOptions(opts: PasangDevOptions) {
         prefs.edit()
@@ -189,7 +196,7 @@ class PasangRepository(private val context: Context) {
     }
 
     private fun service(): IPasang? = runCatching {
-        val binder = ServiceManager.waitForService(SERVICE_NAME) ?: return null
+        val binder = ServiceManager.checkService(SERVICE_NAME) ?: return null
         IPasang.Stub.asInterface(binder)
     }.onFailure {
         Log.w(TAG, "Failed to connect to $SERVICE_NAME", it)
@@ -254,7 +261,7 @@ class PasangRepository(private val context: Context) {
 
     fun planOta(path: String, opts: PasangDevOptions): PasangPlan {
         val raw = runCatching {
-            service()?.planOtaJson(path, opts.toOptionsJson(Build.IS_DEBUGGABLE))
+            service()?.planOtaJson(path, opts.toOptionsJson(isDebuggableBuild()))
         }.getOrElse {
             return PasangPlan(error = it.message ?: "Binder call failed")
         } ?: return PasangPlan(error = "pasangd unavailable")
@@ -291,7 +298,7 @@ class PasangRepository(private val context: Context) {
     }
 
     fun startOta(path: String, opts: PasangDevOptions): Int = runCatching {
-        service()?.startOta(path, opts.toOptionsJson(Build.IS_DEBUGGABLE)) ?: -19
+        service()?.startOta(path, opts.toOptionsJson(isDebuggableBuild())) ?: -19
     }.getOrElse { -5 }
 
     fun cancelOta() {
@@ -459,7 +466,7 @@ class PasangRepository(private val context: Context) {
          */
         fun syncRecoveryTheme(seedArgb: Int, oledBlack: Boolean) {
             runCatching {
-                val binder = ServiceManager.waitForService(SERVICE_NAME) ?: return
+                val binder = ServiceManager.checkService(SERVICE_NAME) ?: return
                 val svc = IPasang.Stub.asInterface(binder) ?: return
                 val loc = Locale.getDefault()
                 val tag = "${loc.language}_${loc.country}".take(7)

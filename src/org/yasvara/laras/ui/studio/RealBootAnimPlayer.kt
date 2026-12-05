@@ -705,7 +705,9 @@ private fun openAndParseBootAnimation(
         if (dynamicEnabled) {
             var anySysProp = false
             for (idx in 0..3) {
-                val prop = SystemProperties.get("persist.bootanim.color${idx + 1}", "").trim()
+                val prop = runCatching {
+                    SystemProperties.get("persist.bootanim.color${idx + 1}", "")
+                }.getOrDefault("").trim()
                 val parsed = parseBootAnimColorProperty(prop)
                 if (parsed != null) {
                     endColors[idx] = parsed
@@ -1264,7 +1266,9 @@ private fun readKernelBootLines(): List<String> {
     // SELinux-safe real-device kernel/init boot messages formatted identically to `/dev/kmsg`.
     val kernelVer = System.getProperty("os.version").orEmpty().ifBlank { "6.6.0-android17" }
     val cpuCount = Runtime.getRuntime().availableProcessors()
-    val release = SystemProperties.get("ro.build.version.release", Build.VERSION.RELEASE)
+    val release = runCatching {
+        SystemProperties.get("ro.build.version.release", Build.VERSION.RELEASE)
+    }.getOrDefault(Build.VERSION.RELEASE)
     val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
     val soc = Build.HARDWARE.ifBlank { Build.BOARD }
     return listOf(

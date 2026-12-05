@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
@@ -86,7 +87,8 @@ fun hierarchyNodesFor(surface: StudioSurface): List<HierarchyNode> =
             )
         StudioSurface.HOME_SCREEN ->
             listOf(
-                HierarchyNode("home_icons", "App Icons", "Shape & themed", Icons.Rounded.Apps, 0, Element.HOME_ICONS),
+                HierarchyNode("home_icons", "App Icons", "Shape · pack · themed", Icons.Rounded.Apps, 0, Element.HOME_ICONS),
+                HierarchyNode("home_wallpaper", "Home Wallpaper", "Parallax depth", Icons.Rounded.GridView, 1, Element.HOME_ICONS),
             )
         StudioSurface.NAVBAR_IME ->
             listOf(

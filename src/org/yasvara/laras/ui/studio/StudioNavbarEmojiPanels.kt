@@ -298,15 +298,20 @@ fun NavbarImeLiveCanvas(
     val savedOpacity = nav.optInt("pillOpacity", 85).coerceIn(0, 100)
     val hideImeSpace = nav.optBoolean("hideImeSpace", false)
     val hideNavHint = remember(rawTheme) {
-        Settings.System.getInt(resolver, "navigation_bar_hint", 1) == 0
+        runCatching { Settings.System.getInt(resolver, "navigation_bar_hint", 1) == 0 }.getOrDefault(false)
     }
     var localHideNavHint by remember(hideNavHint) { mutableStateOf(hideNavHint) }
     var imeSwitcher by remember {
-        mutableStateOf(Settings.Secure.getInt(resolver, "ime_switcher_button_in_navbar_enabled", 1) == 1)
+        mutableStateOf(
+            runCatching { Settings.Secure.getInt(resolver, "ime_switcher_button_in_navbar_enabled", 1) == 1 }
+                .getOrDefault(true)
+        )
     }
     var backSensitivity by remember {
         mutableFloatStateOf(
-            Settings.Secure.getFloat(resolver, "back_gesture_inset_scale_left", 1.0f).coerceIn(0.5f, 2.0f)
+            runCatching { Settings.Secure.getFloat(resolver, "back_gesture_inset_scale_left", 1.0f) }
+                .getOrDefault(1.0f)
+                .coerceIn(0.5f, 2.0f)
         )
     }
 
@@ -758,14 +763,21 @@ fun StudioNavbarImeControls(prefs: PrefSnapshot) {
     val pillOpacity = nav.optInt("pillOpacity", 85).coerceIn(0, 100)
 
     var hideNavHint by remember {
-        mutableStateOf(Settings.System.getInt(resolver, "navigation_bar_hint", 1) == 0)
+        mutableStateOf(
+            runCatching { Settings.System.getInt(resolver, "navigation_bar_hint", 1) == 0 }.getOrDefault(false)
+        )
     }
     var imeSwitcher by remember {
-        mutableStateOf(Settings.Secure.getInt(resolver, "ime_switcher_button_in_navbar_enabled", 1) == 1)
+        mutableStateOf(
+            runCatching { Settings.Secure.getInt(resolver, "ime_switcher_button_in_navbar_enabled", 1) == 1 }
+                .getOrDefault(true)
+        )
     }
     var backSensitivity by remember {
         mutableFloatStateOf(
-            Settings.Secure.getFloat(resolver, "back_gesture_inset_scale_left", 1.0f).coerceIn(0.5f, 2.0f)
+            runCatching { Settings.Secure.getFloat(resolver, "back_gesture_inset_scale_left", 1.0f) }
+                .getOrDefault(1.0f)
+                .coerceIn(0.5f, 2.0f)
         )
     }
 

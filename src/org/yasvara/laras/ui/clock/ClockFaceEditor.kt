@@ -445,11 +445,17 @@ private fun FaceCard(selected: Boolean, onClick: () -> Unit, content: @Composabl
 private fun Thumbnail(design: ClockDesign, style: ClockStyle, seed: Int?) {
     val context = LocalContext.current
     val drawable = remember(design, style, seed) {
-        ClockThumbnail(context, design, style, ThemeConfig(isDarkTheme = true, seedColor = seed))
+        runCatching {
+            ClockThumbnail(context, design, style, ThemeConfig(isDarkTheme = true, seedColor = seed))
+        }.getOrNull()
     }
-    Canvas(Modifier.fillMaxSize()) {
-        drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-        drawIntoCanvas { drawable.draw(it.nativeCanvas) }
+    if (drawable != null) {
+        Canvas(Modifier.fillMaxSize()) {
+            runCatching {
+                drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                drawIntoCanvas { drawable.draw(it.nativeCanvas) }
+            }
+        }
     }
 }
 

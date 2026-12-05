@@ -230,25 +230,25 @@ private fun CellCard() {
     val context = LocalContext.current
     val info by produceState<CellInfo?>(null) {
         val tm = Cellular.telephony(context) ?: return@produceState
-        var service: ServiceState? = tm.serviceState
-        var signal: SignalStrength? = tm.signalStrength
-        value = CellInfo.of(tm, service, signal)
+        var service: ServiceState? = runCatching { tm.serviceState }.getOrNull()
+        var signal: SignalStrength? = runCatching { tm.signalStrength }.getOrNull()
+        value = runCatching { CellInfo.of(tm, service, signal) }.getOrNull()
         val callback = object : TelephonyCallback(), TelephonyCallback.ServiceStateListener,
             TelephonyCallback.SignalStrengthsListener {
             override fun onServiceStateChanged(state: ServiceState) {
                 service = state
-                value = CellInfo.of(tm, service, signal)
+                value = runCatching { CellInfo.of(tm, service, signal) }.getOrNull()
             }
 
             override fun onSignalStrengthsChanged(strength: SignalStrength) {
                 signal = strength
-                value = CellInfo.of(tm, service, signal)
+                value = runCatching { CellInfo.of(tm, service, signal) }.getOrNull()
             }
         }
         try {
             tm.registerTelephonyCallback(context.mainExecutor, callback)
-            awaitDispose { tm.unregisterTelephonyCallback(callback) }
-        } catch (e: SecurityException) {
+            awaitDispose { runCatching { tm.unregisterTelephonyCallback(callback) } }
+        } catch (_: Throwable) {
             // No phone-state access on this build: the snapshot above stays.
         }
     }

@@ -7,6 +7,7 @@ package org.yasvara.laras
 
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
@@ -16,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.yasvara.laras.catalog.Surface
 import org.yasvara.laras.catalog.SystemGroup
 import org.yasvara.laras.debug.ColorDebug
 import org.yasvara.laras.debug.SeamSpike
@@ -59,17 +61,25 @@ class LarasActivity : ComponentActivity() {
         ACTION_LAYANG -> Route.Group(SystemGroup.MULTITASKING)
         ACTION_SAMAR -> Route.Samar
         ACTION_TEMPEL -> Route.Tempel
-        TileService.ACTION_QS_TILE_PREFERENCES -> when (
-            intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)?.className
-        ) {
-            SamarTile::class.java.name -> Route.Samar
-            TempelTile::class.java.name -> Route.Tempel
-            else -> Route.Akar()
+        ACTION_LAUNCHER -> Route.Editor(Surface.HOME_SCREEN)
+        TileService.ACTION_QS_TILE_PREFERENCES -> {
+            val comp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME)
+            }
+            when (comp?.className) {
+                SamarTile::class.java.name -> Route.Samar
+                TempelTile::class.java.name -> Route.Tempel
+                else -> Route.Akar()
+            }
         }
         else -> Route.Home
     }
 
     companion object {
+        const val ACTION_LAUNCHER = "org.yasvara.laras.action.LAUNCHER"
         const val ACTION_SAMAR = "org.yasvara.laras.action.SAMAR"
         const val ACTION_TEMPEL = "org.yasvara.laras.action.TEMPEL"
         private const val ACTION_APP_UPDATES = "org.yasvara.laras.action.APP_UPDATES"

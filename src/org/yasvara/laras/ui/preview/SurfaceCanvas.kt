@@ -78,7 +78,7 @@ fun SurfaceCanvas(
                 onNotifBoundsPx = onNotifBoundsPx,
             )
         Surface.HOME_SCREEN ->
-            HomePreview(device, onSelect, modifier, fullScreen = fullScreen)
+            HomePreview(prefs, device, onSelect, modifier, fullScreen = fullScreen)
         Surface.SHADE ->
             ShadePreview(
                 device = device,

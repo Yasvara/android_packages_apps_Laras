@@ -129,7 +129,9 @@ fun rememberHomeFacts(prefs: PrefSnapshot): HomeFacts {
     }
     val theme = prefs[Prefs.theme]
     LaunchedEffect(theme, resumes) {
-        system = withContext(Dispatchers.IO) { readSystem(context) }
+        system = withContext(Dispatchers.IO) {
+            runCatching { readSystem(context) }.getOrDefault(HomeFacts())
+        }
     }
     val spoofed = buildList {
         if (apps.photos) add(AppProfilesRepository.PHOTOS)
@@ -154,35 +156,42 @@ fun rememberHomeFacts(prefs: PrefSnapshot): HomeFacts {
 }
 
 private fun readSystem(context: Context): HomeFacts {
-    val icons = LauncherIcons(context, SettingsRepository(context.contentResolver))
-    val shapes = icons.shapes()
-    val chosen = icons.choice().shape
+    val icons = LauncherIcons(context, SettingsRepository(context))
+    val shapes = runCatching { icons.shapes() }.getOrDefault(emptyList())
+    val chosen = runCatching { icons.choice().shape }.getOrNull()
     // The theme's pick, else the launcher's own, else its first, which it falls back to.
     val shape = shapes.firstOrNull { it.key == chosen } ?: shapes.firstOrNull { it.current } ?: shapes.firstOrNull()
     val wallpaper = try {
         // The lock wallpaper, or the home one when the lock screen shares it.
         val manager = WallpaperManager.getInstance(context)
-        (manager.getDrawable(WallpaperManager.FLAG_LOCK) ?: manager.getDrawable(WallpaperManager.FLAG_SYSTEM))
-            ?.toBitmap(270, 540)?.asImageBitmap()
-    } catch (e: Exception) {
+        val drawable = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.getDrawable(WallpaperManager.FLAG_LOCK) ?: manager.getDrawable(WallpaperManager.FLAG_SYSTEM)
+        } else {
+            @Suppress("DEPRECATION")
+            manager.drawable
+        }
+        drawable?.toBitmap(270, 540)?.asImageBitmap()
+    } catch (e: Throwable) {
         // Without a readable wallpaper the miniature keeps the theme's own gradient.
         Log.w(TAG, "No wallpaper for the style card", e)
         null
     }
-    val nav = when (Settings.Secure.getInt(context.contentResolver, "navigation_mode", 2)) {
+    val nav = when (runCatching { Settings.Secure.getInt(context.contentResolver, "navigation_mode", 2) }.getOrDefault(2)) {
         0 -> NavMode.THREE_BUTTON
         1 -> NavMode.TWO_BUTTON
         else -> NavMode.GESTURE
     }
     val audio = context.getSystemService(AudioManager::class.java)
-    val volumes = listOf(
-        AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING,
-        AudioManager.STREAM_ALARM, AudioManager.STREAM_NOTIFICATION,
-    ).map { stream ->
-        val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
-        audio.getStreamVolume(stream).toFloat() / max
-    }
-    val pentas = readPentas(context)
+    val volumes = runCatching {
+        listOf(
+            AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING,
+            AudioManager.STREAM_ALARM, AudioManager.STREAM_NOTIFICATION,
+        ).map { stream ->
+            val max = (audio?.getStreamMaxVolume(stream) ?: 1).coerceAtLeast(1)
+            (audio?.getStreamVolume(stream) ?: 0).toFloat() / max
+        }
+    }.getOrDefault(listOf(0.5f, 0.5f, 0.5f, 0.5f))
+    val pentas = runCatching { readPentas(context) }.getOrDefault(emptyList<String>() to null)
     return HomeFacts(
         wallpaper = wallpaper,
         shapePath = shape?.path,
@@ -211,11 +220,11 @@ private fun readPentas(context: Context): Pair<List<String>, String?> {
     if (!installed) return emptyList<String>() to null
     val cr = context.contentResolver
     // "pkg=1;pkg=0": =0 takes an automatically found game out.
-    val entries = Settings.System.getString(cr, "pentas_game_list").orEmpty()
+    val entries = runCatching { Settings.System.getString(cr, "pentas_game_list") }.getOrNull().orEmpty()
         .split(';').filter { it.isNotBlank() }
         .associate { it.substringBefore('=').trim() to (it.substringAfter('=', "1").trim() != "0") }
     val listed = entries.filterValues { it }.keys
-    val auto = Settings.System.getInt(cr, "pentas_auto_game_detect", 1) != 0
+    val auto = runCatching { Settings.System.getInt(cr, "pentas_auto_game_detect", 1) != 0 }.getOrDefault(true)
     @Suppress("DEPRECATION")
     val detected = if (!auto) emptyList() else pm.getInstalledApplications(0)
         .filter {
@@ -225,7 +234,7 @@ private fun readPentas(context: Context): Pair<List<String>, String?> {
         }
         .map { it.packageName }
         .filter { entries[it] != false }
-    val last = Settings.System.getString(cr, "pentas_last_game")?.takeIf { it.isNotEmpty() }
+    val last = runCatching { Settings.System.getString(cr, "pentas_last_game") }.getOrNull()?.takeIf { it.isNotEmpty() }
     val label = { pkg: String ->
         runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
     }

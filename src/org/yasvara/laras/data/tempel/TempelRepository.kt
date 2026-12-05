@@ -105,7 +105,9 @@ data class TempelCaps(
 /** Thin Binder client for `yasvara_tempel` in system_server. Holds no threads or caches. */
 class TempelRepository(private val context: Context) {
     private val service: IYasvaraTempel?
-        get() = ServiceManager.getService("yasvara_tempel")?.let(IYasvaraTempel.Stub::asInterface)
+        get() = runCatching {
+            ServiceManager.getService("yasvara_tempel")?.let(IYasvaraTempel.Stub::asInterface)
+        }.getOrNull()
 
     val available: Boolean get() = service != null
 

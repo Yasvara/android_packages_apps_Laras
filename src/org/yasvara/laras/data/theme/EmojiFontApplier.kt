@@ -163,15 +163,18 @@ object EmojiFontApplier {
     }
 
     fun readFontScale(context: Context): Float =
-        Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1.0f)
-            .coerceIn(0.85f, 1.50f)
+        runCatching {
+            Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1.0f)
+        }.getOrDefault(1.0f).coerceIn(0.85f, 1.50f)
 
     fun writeFontScale(context: Context, scale: Float) {
-        Settings.System.putFloat(
-            context.contentResolver,
-            Settings.System.FONT_SCALE,
-            scale.coerceIn(0.85f, 1.50f),
-        )
+        runCatching {
+            Settings.System.putFloat(
+                context.contentResolver,
+                Settings.System.FONT_SCALE,
+                scale.coerceIn(0.85f, 1.50f),
+            )
+        }
     }
 
     /** Downloads an official latest Emoji Pack (.zip or .ttf) from GitHub, extracts TTF, verifies & applies. */

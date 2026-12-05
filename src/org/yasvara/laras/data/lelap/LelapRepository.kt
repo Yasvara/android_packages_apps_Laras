@@ -33,7 +33,7 @@ data class WakeEvent(val time: Long, val kind: String, val packageName: String, 
 class LelapRepository(private val context: Context) {
     private fun service(): IYasvaraLelap? = try {
         ServiceManager.getService(SERVICE)?.let(IYasvaraLelap.Stub::asInterface)
-    } catch (e: RuntimeException) {
+    } catch (_: Throwable) {
         null
     }
 
@@ -79,7 +79,7 @@ class LelapRepository(private val context: Context) {
                     info.packageName in asleep,
                     pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS, info.packageName) ==
                         PackageManager.PERMISSION_GRANTED,
-                    info.isSystemApp,
+                    (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
                     info.packageName in widgets,
                     blocked[info.packageName] ?: 0,
                 )
@@ -89,8 +89,10 @@ class LelapRepository(private val context: Context) {
 
     /** The framework refuses privileged and persistent apps; of the other system apps only those with a launcher icon are worth listing. */
     private fun sleepable(pm: PackageManager, info: ApplicationInfo): Boolean {
-        if (!info.isSystemApp) return true
-        if (info.isPrivilegedApp || info.flags and ApplicationInfo.FLAG_PERSISTENT != 0) return false
+        val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        if (!isSystem) return true
+        val isPrivileged = runCatching { info.isPrivilegedApp }.getOrDefault(false)
+        if (isPrivileged || info.flags and ApplicationInfo.FLAG_PERSISTENT != 0) return false
         return pm.getLaunchIntentForPackage(info.packageName) != null
     }
 

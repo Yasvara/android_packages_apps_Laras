@@ -80,8 +80,8 @@ internal object PantauQuickReader {
 
     private fun ensureConnected() {
         if (mapped != null && service != null) return
-        val binder = ServiceManager.checkService(SERVICE_NAME) ?: return
-        val iface = IPantau.Stub.asInterface(binder) ?: return
+        val binder = runCatching { ServiceManager.checkService(SERVICE_NAME) }.getOrNull() ?: return
+        val iface = runCatching { IPantau.Stub.asInterface(binder) }.getOrNull() ?: return
         val pfd = runCatching { iface.snapshotFd() }.getOrNull() ?: return
         try {
             FileInputStream(pfd.fileDescriptor).use { fis ->
@@ -384,14 +384,16 @@ class RefreshRateTile : TileService() {
     override fun onClick() {
         val cur = currentIndex()
         val next = modes[(cur + 1) % modes.size]
-        Settings.System.putFloat(contentResolver, Settings.System.MIN_REFRESH_RATE, next.minHz)
-        Settings.System.putFloat(contentResolver, Settings.System.PEAK_REFRESH_RATE, next.peakHz)
+        runCatching {
+            Settings.System.putFloat(contentResolver, Settings.System.MIN_REFRESH_RATE, next.minHz)
+            Settings.System.putFloat(contentResolver, Settings.System.PEAK_REFRESH_RATE, next.peakHz)
+        }
         refresh()
     }
 
     private fun currentIndex(): Int {
-        val peak = Settings.System.getFloat(contentResolver, Settings.System.PEAK_REFRESH_RATE, 120f)
-        val min = Settings.System.getFloat(contentResolver, Settings.System.MIN_REFRESH_RATE, 0f)
+        val peak = runCatching { Settings.System.getFloat(contentResolver, Settings.System.PEAK_REFRESH_RATE, 120f) }.getOrDefault(120f)
+        val min = runCatching { Settings.System.getFloat(contentResolver, Settings.System.MIN_REFRESH_RATE, 0f) }.getOrDefault(0f)
         return when {
             peak <= 65f -> 3
             peak <= 95f -> 2
@@ -468,12 +470,16 @@ class CaffeineTile : TileService() {
             wakeLock?.acquire()
         }
         if (!receiverRegistered) {
-            registerReceiver(
-                screenOffReceiver,
-                IntentFilter(Intent.ACTION_SCREEN_OFF),
-                Context.RECEIVER_NOT_EXPORTED,
-            )
-            receiverRegistered = true
+            runCatching {
+                val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(screenOffReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    registerReceiver(screenOffReceiver, filter)
+                }
+                receiverRegistered = true
+            }
         }
         refresh()
     }

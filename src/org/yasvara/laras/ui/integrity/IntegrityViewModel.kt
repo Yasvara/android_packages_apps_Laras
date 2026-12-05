@@ -55,7 +55,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val dropped = KEYBOX_OPERATION.withLock { keybox.migrate() }
+            val dropped = runCatching { KEYBOX_OPERATION.withLock { keybox.migrate() } }.getOrDefault(false)
             reload()
             if (dropped) {
                 _state.update {
@@ -72,33 +72,35 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Re-reads everything from Settings; call when returning from another screen. */
     fun reload() {
         viewModelScope.launch(Dispatchers.IO) {
-            val pendingSerial: String? = KEYBOX_OPERATION.withLock {
-                val info = keybox.info()
-                val revocation = if (info == null) Revocation.Unknown() else keybox.lastRevocation()
-                _state.update {
-                    it.copy(
-                        loaded = true,
-                        pif = it.pif.copy(
-                            stored = pif.current(),
-                            enabled = store.getBoolean(IntegrityKeys.PIF_ENABLED, false),
-                            customUrl = pif.customUrl,
-                            channel = pif.channel,
-                            devices = pif.library(),
-                            googleDevices = pif.cachedGoogleDevices(),
-                            activeDevice = pif.device,
-                        ),
-                        keybox = it.keybox.copy(
-                            info = info,
-                            revocation = revocation,
-                            enabled = store.getBoolean(IntegrityKeys.TS_ENABLED, true),
-                            interim = info != null &&
-                                keybox.custody() == KeyboxRepository.Custody.INTERIM,
-                        ),
-                        targetCount = targets.selected().size,
-                    )
+            val pendingSerial: String? = runCatching {
+                KEYBOX_OPERATION.withLock {
+                    val info = keybox.info()
+                    val revocation = if (info == null) Revocation.Unknown() else keybox.lastRevocation()
+                    _state.update {
+                        it.copy(
+                            loaded = true,
+                            pif = it.pif.copy(
+                                stored = pif.current(),
+                                enabled = store.getBoolean(IntegrityKeys.PIF_ENABLED, false),
+                                customUrl = pif.customUrl,
+                                channel = pif.channel,
+                                devices = pif.library(),
+                                googleDevices = pif.cachedGoogleDevices(),
+                                activeDevice = pif.device,
+                            ),
+                            keybox = it.keybox.copy(
+                                info = info,
+                                revocation = revocation,
+                                enabled = store.getBoolean(IntegrityKeys.TS_ENABLED, true),
+                                interim = info != null &&
+                                    keybox.custody() == KeyboxRepository.Custody.INTERIM,
+                            ),
+                            targetCount = targets.selected().size,
+                        )
+                    }
+                    if (info != null && isRevocationStale(revocation)) info.serialHex else null
                 }
-                if (info != null && isRevocationStale(revocation)) info.serialHex else null
-            }
+            }.getOrNull()
             if (pendingSerial != null) {
                 val fresh = keybox.checkRevocation(force = false)
                 if (fresh !is Revocation.Unknown && keybox.info()?.serialHex == pendingSerial) {

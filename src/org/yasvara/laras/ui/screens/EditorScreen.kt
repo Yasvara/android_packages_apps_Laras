@@ -1840,6 +1840,41 @@ private fun ContextualInspectorSheet(
                         item(key = "home_icons") {
                             IconsEditor(prefs[Prefs.theme])
                         }
+                        item(key = "home_parallax") {
+                            StudioCard("Home Wallpaper Parallax") {
+                                StudioSwitchRow(
+                                    title = "Parallax Depth",
+                                    subtitle = "Subtle tilt motion on the home screen wallpaper",
+                                    checked = prefs[Prefs.parallaxHome],
+                                    onCheckedChange = { editor.set(Prefs.parallaxHome, it) },
+                                )
+                                if (prefs[Prefs.parallaxHome]) {
+                                    val strength = prefs[Prefs.parallaxStrength]
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "Parallax Strength",
+                                                Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            Text(
+                                                "$strength",
+                                                fontFamily = FontFamily.Monospace,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        Slider(
+                                            value = strength.toFloat(),
+                                            onValueChange = {
+                                                editor.set(Prefs.parallaxStrength, it.roundToInt().coerceIn(4, 40))
+                                            },
+                                            valueRange = 4f..40f,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     StudioSurface.NAVBAR_IME -> {
                         item(key = "navbar_ime") {

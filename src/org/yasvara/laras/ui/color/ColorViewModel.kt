@@ -64,11 +64,18 @@ val SimpleStyles =
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ColorViewModel(app: Application) : AndroidViewModel(app) {
-    private val settings = SettingsRepository(app.contentResolver)
+    private val settings = SettingsRepository(app)
     private val transition = ThemeTransitionClient(app)
     private val themes = ThemeApplier(ThemeCommitter(SettingsThemeStore(settings)), transition)
     private val wallpapers = WallpaperManager.getInstance(app)
     private val uiModes = app.getSystemService(UiModeManager::class.java)
+
+    private fun readContrast(): Double =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { uiModes?.contrast?.toDouble() }.getOrNull() ?: 0.0
+        } else {
+            0.0
+        }
 
     /** What the user is editing. */
     data class Draft(val spec: YasColorSpec, val pureBlack: Boolean)
@@ -100,7 +107,7 @@ class ColorViewModel(app: Application) : AndroidViewModel(app) {
         _draft.map { it.pureBlack }
             .distinctUntilChanged()
             .mapLatest { pureBlack ->
-                val contrast = uiModes.contrast.toDouble()
+                val contrast = readContrast()
                 presets.associate { preset ->
                     val seed = YasSeedResolver.seed(preset.spec, null)
                     preset.id to YasvaraMonet.resolve(preset.spec, seed, contrast, pureBlack)
@@ -244,7 +251,7 @@ class ColorViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadWallpaper() {
         val colors = withContext(Dispatchers.IO) {
-            wallpapers.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            runCatching { wallpapers.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
         }
         wallpaperColors = colors
         _candidates.value = YasSeedResolver.candidates(colors)
@@ -254,7 +261,7 @@ class ColorViewModel(app: Application) : AndroidViewModel(app) {
         Trace.beginSection("YasResolve")
         try {
             val seed = YasSeedResolver.seed(draft.spec, wallpaperColors)
-            val contrast = uiModes.contrast.toDouble()
+            val contrast = readContrast()
             val scheme = YasvaraMonet.resolve(draft.spec, seed, contrast, draft.pureBlack)
             val styles = SimpleStyles.associateWith { style ->
                 if (style == draft.spec.style) scheme

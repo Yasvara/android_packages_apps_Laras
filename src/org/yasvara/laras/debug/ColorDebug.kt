@@ -28,22 +28,24 @@ object ColorDebug {
     private const val EXTRA = "yas_resolve"
 
     fun handle(context: Context, intent: Intent?) {
-        if (!Build.IS_DEBUGGABLE) return
-        val json = intent?.getStringExtra(EXTRA) ?: return
-        val spec = YasColorSpec.parse(json)
-        if (spec == null) {
-            Log.w(TAG, "fp=unreadable")
-            return
+        runCatching {
+            if (!Build.IS_DEBUGGABLE) return
+            val json = intent?.getStringExtra(EXTRA) ?: return
+            val spec = YasColorSpec.parse(json)
+            if (spec == null) {
+                Log.w(TAG, "fp=unreadable")
+                return
+            }
+            val wallpaper = WallpaperManager.getInstance(context)
+                .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            val contrast = context.getSystemService(UiModeManager::class.java).contrast.toDouble()
+            val pureBlack = Settings.Secure.getInt(
+                context.contentResolver, YasvaraSettings.Secure.BERRY_BLACK_THEME, 0,
+            ) == 1
+            val resolved = YasvaraMonet.resolve(
+                spec, YasSeedResolver.seed(spec, wallpaper), contrast, pureBlack,
+            )
+            Log.i(TAG, "fp=${resolved.fingerprint}")
         }
-        val wallpaper = WallpaperManager.getInstance(context)
-            .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-        val contrast = context.getSystemService(UiModeManager::class.java).contrast.toDouble()
-        val pureBlack = Settings.Secure.getInt(
-            context.contentResolver, YasvaraSettings.Secure.BERRY_BLACK_THEME, 0,
-        ) == 1
-        val resolved = YasvaraMonet.resolve(
-            spec, YasSeedResolver.seed(spec, wallpaper), contrast, pureBlack,
-        )
-        Log.i(TAG, "fp=${resolved.fingerprint}")
     }
 }

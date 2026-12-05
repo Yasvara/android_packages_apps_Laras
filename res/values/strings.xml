@@ -1213,4 +1213,28 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="tile_fps_temp">FPS &amp; Thermal</string>
     <string name="tile_refresh_rate">Refresh Rate</string>
     <string name="tile_caffeine">Caffeine</string>
+
+    <!-- Laras Home Launcher & Launcher Studio -->
+    <string name="launcher_title">Laras Launcher</string>
+    <string name="launcher_studio_title">Laras Launcher</string>
+    <string name="launcher_studio_subtitle">Built-in Material You home launcher with live grid, dock, search bar, and app drawer tuning.</string>
+    <string name="launcher_studio_chip">Launcher Studio</string>
+    <string name="launcher_open_now">Open Launcher</string>
+    <string name="launcher_set_default">Set as default launcher</string>
+    <string name="launcher_set_default_short">Set Default</string>
+    <string name="launcher_all_apps">All apps</string>
+    <string name="launcher_open_drawer">Open app drawer</string>
+    <string name="launcher_search_hint">Search apps…</string>
+    <string name="launcher_suggestions">Suggested</string>
+    <string name="launcher_pin_home">Pin to Home</string>
+    <string name="launcher_unpin_home">Remove from Home</string>
+    <string name="launcher_pin_dock">Pin to Dock</string>
+    <string name="launcher_menu_theme">Laras Settings &amp; Theme</string>
+    <string name="launcher_preview_home">Home</string>
+    <string name="launcher_preview_drawer">Drawer</string>
+    <string name="launcher_section_grid">Desktop Grid &amp; Icons</string>
+    <string name="launcher_section_dock">Dock &amp; Search Bar</string>
+    <string name="launcher_section_drawer">App Drawer</string>
+    <string name="launcher_section_gestures">Folders, Badges &amp; Gestures</string>
+    <string name="launcher_home_card_summary">Home screen grid, dock, app drawer &amp; built-in launcher</string>
 </resources>

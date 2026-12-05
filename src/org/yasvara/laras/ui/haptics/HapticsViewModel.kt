@@ -48,23 +48,31 @@ class HapticsViewModel(app: Application) : AndroidViewModel(app) {
     init {
         for (key in listOf(RABA_SETTING, Settings.System.HAPTIC_FEEDBACK_ENABLED,
             Settings.System.HAPTIC_FEEDBACK_INTENSITY)) {
-            resolver.registerContentObserver(Settings.System.getUriFor(key), false, observer)
+            runCatching {
+                resolver.registerContentObserver(Settings.System.getUriFor(key), false, observer)
+            }
         }
         refresh()
     }
 
     override fun onCleared() {
-        resolver.unregisterContentObserver(observer)
+        runCatching { resolver.unregisterContentObserver(observer) }
     }
 
     fun refresh() {
         viewModelScope.launch {
             val ui = withContext(Dispatchers.IO) {
+                val rawRaba = runCatching { Settings.System.getString(resolver, RABA_SETTING) }.getOrNull()
+                val enabled = runCatching {
+                    Settings.System.getInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
+                }.getOrDefault(1)
+                val intensity = runCatching {
+                    Settings.System.getInt(resolver, Settings.System.HAPTIC_FEEDBACK_INTENSITY, 1)
+                }.getOrDefault(1)
                 HapticsUi(
                     loaded = true,
-                    settings = RabaSettings.parse(Settings.System.getString(resolver, RABA_SETTING)),
-                    touchOn = Settings.System.getInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0 &&
-                        Settings.System.getInt(resolver, Settings.System.HAPTIC_FEEDBACK_INTENSITY, 1) != 0,
+                    settings = RabaSettings.parse(rawRaba),
+                    touchOn = enabled != 0 && intensity != 0,
                 )
             }
             // A write still in flight wins over what was read before it landed.
@@ -78,7 +86,7 @@ class HapticsViewModel(app: Application) : AndroidViewModel(app) {
             val next = transform(_state.value.settings)
             _state.update { it.copy(settings = next) }
             withContext(Dispatchers.IO) {
-                Settings.System.putString(resolver, RABA_SETTING, next.toJson())
+                runCatching { Settings.System.putString(resolver, RABA_SETTING, next.toJson()) }
             }
         }
     }
@@ -92,13 +100,17 @@ class HapticsViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(touchOn = on) }
             withContext(Dispatchers.IO) {
                 val key = Settings.System.HAPTIC_FEEDBACK_INTENSITY
-                if (on && Settings.System.getInt(resolver, key, 1) == Vibrator.VIBRATION_INTENSITY_OFF) {
-                    val default = getApplication<Application>().getSystemService(Vibrator::class.java)
-                        ?.getDefaultVibrationIntensity(VibrationAttributes.USAGE_TOUCH)
-                        ?: Vibrator.VIBRATION_INTENSITY_MEDIUM
-                    Settings.System.putInt(resolver, key, default)
+                val current = runCatching { Settings.System.getInt(resolver, key, 1) }.getOrDefault(1)
+                if (on && current == Vibrator.VIBRATION_INTENSITY_OFF) {
+                    val default = runCatching {
+                        getApplication<Application>().getSystemService(Vibrator::class.java)
+                            ?.getDefaultVibrationIntensity(VibrationAttributes.USAGE_TOUCH)
+                    }.getOrNull() ?: Vibrator.VIBRATION_INTENSITY_MEDIUM
+                    runCatching { Settings.System.putInt(resolver, key, default) }
                 }
-                Settings.System.putInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, if (on) 1 else 0)
+                runCatching {
+                    Settings.System.putInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, if (on) 1 else 0)
+                }
             }
         }
     }

@@ -76,7 +76,7 @@ object WifiRegion {
         val wifi = context.getSystemService(WifiManager::class.java) ?: return null
         fun channels(band: Int, mode: Int): List<WifiAvailableChannel> = try {
             wifi.getAllowedChannels(band, mode)
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             // Wi-Fi off, or the HAL can't answer yet.
             Log.w(TAG, "getAllowedChannels($band, $mode): ${e.message}")
             emptyList()
@@ -97,7 +97,7 @@ object WifiRegion {
 
     /** Writes the manual region; null returns to automatic detection. */
     fun setManual(context: Context, country: String?) {
-        Settings.Global.putString(context.contentResolver, KEY_REGION, country ?: "auto")
+        runCatching { Settings.Global.putString(context.contentResolver, KEY_REGION, country ?: "auto") }
     }
 }
 
@@ -115,7 +115,7 @@ object Hotspot {
         return try {
             val raw = wifi.softApConfiguration.maxChannelBandwidth
             HotspotWidth.entries.firstOrNull { it.value == raw } ?: HotspotWidth.AUTO
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             Log.w(TAG, "softApConfiguration: ${e.message}")
             HotspotWidth.AUTO
         }
@@ -129,7 +129,7 @@ object Hotspot {
                 .setMaxChannelBandwidth(width.value)
                 .build()
             wifi.setSoftApConfiguration(config)
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             Log.w(TAG, "setMaxChannelBandwidth(${width.value}): ${e.message}")
             false
         }
@@ -183,7 +183,7 @@ object Cellular {
             ) and supported
             NetworkMode.entries.firstOrNull { it != NetworkMode.AUTO && it.mask(supported) == allowed }
                 ?: NetworkMode.AUTO
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             Log.w(TAG, "allowed network types: ${e.message}")
             null
         }
@@ -198,14 +198,14 @@ object Cellular {
                 TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER, mask,
             )
             true
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             Log.w(TAG, "setAllowedNetworkTypes($mode): ${e.message}")
             false
         }
     }
 
     fun honestBars(context: Context): Boolean =
-        Settings.Global.getInt(context.contentResolver, KEY_NR_BARS, 0) == 1
+        runCatching { Settings.Global.getInt(context.contentResolver, KEY_NR_BARS, 0) == 1 }.getOrDefault(false)
 
     fun setHonestBars(context: Context, on: Boolean): Boolean {
         val sub = subId()
@@ -224,9 +224,9 @@ object Cellular {
                 null // Drops Laras's override; the carrier's own config applies again.
             }
             ccm.overrideConfig(sub, bundle, true)
-            Settings.Global.putInt(context.contentResolver, KEY_NR_BARS, if (on) 1 else 0)
+            runCatching { Settings.Global.putInt(context.contentResolver, KEY_NR_BARS, if (on) 1 else 0) }
             true
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             Log.w(TAG, "overrideConfig: ${e.message}")
             false
         }
@@ -258,7 +258,7 @@ data class CellInfo(
             val channel = service?.channelNumber ?: -1
             val type = try {
                 TelephonyManager.getNetworkTypeName(tm.dataNetworkType)
-            } catch (e: SecurityException) {
+            } catch (_: Throwable) {
                 "?"
             }
             val isNr = type == "NR"
