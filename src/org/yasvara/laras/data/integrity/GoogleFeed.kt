@@ -34,6 +34,7 @@ object GoogleFeed {
     private val DEVICE_ROW = Regex("""<tr[^>]*id="([^"]+)"[^>]*>[\s\S]*?<td[^>]*>([^<]+)</td>""")
     private val API_KEY = Regex("""AIza[a-zA-Z0-9_\-]+""")
     private val PATCH_DATE = Regex("""\.(\d{2})(\d{2})\d{2}\.""")
+    private val CANARY_TRACK_PATCH = Regex("""(?:canary-|canary\s+)(\d{4})(\d{2})""", RegexOption.IGNORE_CASE)
 
     /** Cached Pixel device list, re-scraped when older than 7 days. */
     suspend fun devices(context: Context, store: SecureStore, force: Boolean = false): List<GoogleDevice> {
@@ -193,7 +194,20 @@ object GoogleFeed {
         }
         val fingerprint =
             "google/$product/${device.id}:$fpRelease/$releaseId/$incremental:user/release-keys"
-        val patch = PATCH_DATE.find(releaseId)?.let { "20${it.groupValues[1]}-${it.groupValues[2]}-05" }
+        // Canary builds cut their branch in the prior month (e.g. ZP11.261016.008 ships as
+        // previewMetadata.id = "canary-202611" with 2026-11-05 SPL). Prefer previewMetadata's
+        // YYYYMM track stamp over the build-ID branch-cut date for Canary.
+        val canaryPatch = if (channel == PifChannel.CANARY) {
+            val meta = build.optJSONObject("previewMetadata")
+            listOfNotNull(
+                meta?.optString("id"),
+                meta?.optString("releaseTrackVersionName"),
+            ).firstNotNullOfOrNull { s ->
+                CANARY_TRACK_PATCH.find(s)?.let { "${it.groupValues[1]}-${it.groupValues[2]}-05" }
+            }
+        } else null
+        val patch = canaryPatch
+            ?: PATCH_DATE.find(releaseId)?.let { "20${it.groupValues[1]}-${it.groupValues[2]}-05" }
             ?: releaseId.substringBefore('.').takeIf { it.length == 4 }?.let { "$it-05" }
             ?: return null
         val json = JSONObject()
