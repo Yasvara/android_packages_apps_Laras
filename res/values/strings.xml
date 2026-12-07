@@ -445,6 +445,28 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lab_theme_undo_summary">Puts back every setting the last theme changed</string>
     <string name="lab_theme_nothing_to_undo">Nothing to undo</string>
     <string name="lab_theme_failed">The theme couldn\'t be applied. Nothing was changed.</string>
+    <!-- Lab: on-demand debugging & profiling controls (userdebug/eng only). -->
+    <string name="lab_profiling_title">Debugging &amp; profiling</string>
+    <string name="lab_profiling_master">Debug &amp; profiling mode</string>
+    <string name="lab_profiling_idle_summary">All off · zero idle overhead</string>
+    <plurals name="lab_profiling_active_count">
+        <item quantity="one">%d module active · persists across reboot</item>
+        <item quantity="other">%d modules active · persists across reboot</item>
+    </plurals>
+    <string name="lab_dbg_perfetto">Perfetto &amp; ftrace</string>
+    <string name="lab_dbg_perfetto_summary">Starts traced, traced_probes, ftrace buffer (11 MB), and F2FS iostat</string>
+    <string name="lab_dbg_simpleperf">Simpleperf &amp; kernel symbols</string>
+    <string name="lab_dbg_simpleperf_summary">Relaxes perf_harden and exposes kernel symbols (kptr_restrict=0)</string>
+    <string name="lab_dbg_logs">Verbose audio &amp; kernel logs</string>
+    <string name="lab_dbg_logs_summary">Enables PAL/AGM debug logs and raises kernel printk to INFO</string>
+    <string name="lab_dbg_pmsg">Pstore log mirror (/dev/pmsg0)</string>
+    <string name="lab_dbg_pmsg_summary">Mirrors logcat writes to kernel pstore across reboots and crashes</string>
+    <string name="lab_dbg_sf_trace">SurfaceFlinger transaction trace</string>
+    <string name="lab_dbg_sf_trace_summary">Records SurfaceFlinger transactions for Winscope inspection</string>
+    <string name="lab_dbg_binder_stats">Binder call statistics</string>
+    <string name="lab_dbg_binder_stats_summary">Samples system_server Binder IPC calls for dumpsys binder_calls_stats</string>
+    <string name="lab_dbg_profcollect">Profcollect daemon</string>
+    <string name="lab_dbg_profcollect_summary">Runs profcollectd on-demand for ETM/CoreSight profile capture</string>
     <!-- Safe mode banners. -->
     <string name="safe_mode_lock">Lock screen customisation was paused after repeated problems.</string>
     <string name="safe_mode_color">Colour customisation was paused after repeated problems.</string>
@@ -865,8 +887,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="visibility_search">Search apps</string>
     <string name="pref_camera_provider_sleep">Sleep the camera when idle</string>
     <string name="pref_camera_provider_sleep_summary">Stops the camera service 15 seconds after the camera and flashlight are unused, freeing about 170 MB. The next open waits a few seconds.</string>
-    <string name="lelap_apps_title">Sleeping apps</string>
-    <string name="lelap_apps_entry_summary">Let chosen apps run only while they are open</string>
+    <string name="lelap_apps_title">Sleeping &amp; autostart</string>
+    <string name="lelap_apps_entry_summary">Control app sleep, boot autostart, cross-app wakes and push</string>
     <string name="lelap_apps_intro">An app switched on here runs only while it is on screen or in Recents. Swipe it away and it stays asleep until you open it.</string>
     <string name="lelap_app_normal">Runs normally</string>
     <string name="lelap_app_suggested">Notifications are off, so it has little reason to run in the background</string>
@@ -878,8 +900,11 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lelap_tab_activity">Activity</string>
     <string name="lelap_stat_on">Sleep on</string>
     <string name="lelap_stat_asleep">Asleep now</string>
+    <string name="lelap_stat_noboot">No autostart</string>
     <string name="lelap_stat_blocked">Blocked</string>
     <string name="lelap_filter_all">All</string>
+    <string name="lelap_filter_autostart">Autostart</string>
+    <string name="lelap_filter_no_autostart">Blocked start</string>
     <string name="lelap_filter_on">Sleep on</string>
     <string name="lelap_filter_suggested">Suggested</string>
     <string name="lelap_filter_noisy">Tried to wake</string>
@@ -888,7 +913,22 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lelap_app_widget">Asleep, its widget stays live</string>
     <string name="lelap_app_blocked">%1$d blocked</string>
     <string name="lelap_apps_empty">No app matches</string>
+    <string name="lelap_app_has_boot">Starts at boot · tap to configure</string>
+    <string name="lelap_tag_noboot">No boot</string>
+    <string name="lelap_tag_nochain">No chain</string>
+    <string name="lelap_tag_nopush">No push</string>
+    <string name="lelap_badge_boot">Boot receiver</string>
+    <string name="lelap_sheet_noboot_title">Block boot autostart</string>
+    <string name="lelap_sheet_noboot_summary">Stops boot broadcasts, persisted jobs and pre-launch wakes until you open the app. Push still arrives.</string>
+    <string name="lelap_sheet_nochain_title">Block cross-app wake</string>
+    <string name="lelap_sheet_nochain_summary">Stops other third-party apps from cold-starting this app via services, providers or broadcasts.</string>
+    <string name="lelap_sheet_nopush_title">Block push (FCM)</string>
+    <string name="lelap_sheet_nopush_summary">Drops Firebase push broadcasts to this app without putting it in Strict sleep.</string>
+    <string name="lelap_sheet_strict_title">Strict sleep</string>
+    <string name="lelap_sheet_strict_summary">Runs only while open or in Recents. Swiping away stops it until you open it again.</string>
     <string name="lelap_log_all">All</string>
+    <string name="lelap_log_boot">Boot</string>
+    <string name="lelap_log_chain">Chain</string>
     <string name="lelap_log_start">Starts</string>
     <string name="lelap_log_job">Jobs</string>
     <string name="lelap_log_push">Push</string>
@@ -899,6 +939,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lelap_log_more">and %1$d more</string>
     <string name="lelap_expand">Show details</string>
     <string name="lelap_events_clear">Clear</string>
+    <string name="lelap_event_boot">boot blocked</string>
+    <string name="lelap_event_chain">cross-app wake blocked</string>
     <string name="lelap_event_start">start blocked</string>
     <string name="lelap_event_push">push dropped</string>
     <string name="lelap_event_job">job held back</string>

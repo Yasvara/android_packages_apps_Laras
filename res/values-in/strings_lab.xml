@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Yasvara Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="lab_profiling_title">Debugging &amp; profiling</string>
+    <string name="lab_profiling_master">Mode debug &amp; profiling</string>
+    <string name="lab_profiling_idle_summary">Semua nonaktif · nol beban idle</string>
+    <plurals name="lab_profiling_active_count">
+        <item quantity="other">%d modul aktif · tetap aktif saat reboot</item>
+    </plurals>
+    <string name="lab_dbg_perfetto">Perfetto &amp; ftrace</string>
+    <string name="lab_dbg_perfetto_summary">Menyalakan traced, traced_probes, buffer ftrace (11 MB), dan F2FS iostat</string>
+    <string name="lab_dbg_simpleperf">Simpleperf &amp; simbol kernel</string>
+    <string name="lab_dbg_simpleperf_summary">Melonggarkan perf_harden dan membuka simbol kernel (kptr_restrict=0)</string>
+    <string name="lab_dbg_logs">Log audio &amp; kernel lengkap</string>
+    <string name="lab_dbg_logs_summary">Mengaktifkan log debug PAL/AGM dan menaikkan printk kernel ke INFO</string>
+    <string name="lab_dbg_pmsg">Cermin log pstore (/dev/pmsg0)</string>
+    <string name="lab_dbg_pmsg_summary">Menyalin logcat ke pstore kernel agar bertahan saat crash atau reboot</string>
+    <string name="lab_dbg_sf_trace">Jejak transaksi SurfaceFlinger</string>
+    <string name="lab_dbg_sf_trace_summary">Merekam transaksi SurfaceFlinger untuk analisis Winscope</string>
+    <string name="lab_dbg_binder_stats">Statistik panggilan Binder</string>
+    <string name="lab_dbg_binder_stats_summary">Mencatat sampel IPC Binder di system_server untuk dumpsys binder_calls_stats</string>
+    <string name="lab_dbg_profcollect">Daemon Profcollect</string>
+    <string name="lab_dbg_profcollect_summary">Menjalankan profcollectd sesuai permintaan untuk profil ETM/CoreSight</string>
+</resources>

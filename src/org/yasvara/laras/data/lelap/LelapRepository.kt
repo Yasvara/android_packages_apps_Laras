@@ -6,6 +6,7 @@ package org.yasvara.laras.data.lelap
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.ServiceManager
@@ -18,6 +19,10 @@ data class SleepApp(
     val packageName: String,
     val label: String,
     val strict: Boolean,
+    val noBoot: Boolean,
+    val noChain: Boolean,
+    val noPush: Boolean,
+    val hasBootReceiver: Boolean,
     val asleep: Boolean,
     val notifications: Boolean,
     val system: Boolean,
@@ -25,7 +30,9 @@ data class SleepApp(
     val widget: Boolean,
     /** Wake attempts in the log. */
     val blocked: Int,
-)
+) {
+    val hasAnyRule: Boolean get() = strict || noBoot || noChain || noPush
+}
 
 data class WakeEvent(val time: Long, val kind: String, val packageName: String, val detail: String)
 
@@ -66,6 +73,10 @@ class LelapRepository(private val context: Context) {
     fun apps(events: List<WakeEvent>): List<SleepApp> {
         val pm = context.packageManager
         val strict = rules(STRICT)
+        val noBoot = rules(NOBOOT)
+        val noChain = rules(NOCHAIN)
+        val noPush = rules(PUSH)
+        val bootPackages = queryBootPackages(pm)
         val asleep = names { it.asleep }
         val widgets = names { it.widgetKept }
         val blocked = events.groupingBy { it.packageName }.eachCount()
@@ -73,18 +84,40 @@ class LelapRepository(private val context: Context) {
             .filter { it.packageName != context.packageName && sleepable(pm, it) }
             .map { info ->
                 SleepApp(
-                    info.packageName,
-                    info.loadLabel(pm).toString(),
-                    info.packageName in strict,
-                    info.packageName in asleep,
-                    pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS, info.packageName) ==
+                    packageName = info.packageName,
+                    label = info.loadLabel(pm).toString(),
+                    strict = info.packageName in strict,
+                    noBoot = info.packageName in noBoot,
+                    noChain = info.packageName in noChain,
+                    noPush = info.packageName in noPush,
+                    hasBootReceiver = info.packageName in bootPackages,
+                    asleep = info.packageName in asleep,
+                    notifications = pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS, info.packageName) ==
                         PackageManager.PERMISSION_GRANTED,
-                    (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
-                    info.packageName in widgets,
-                    blocked[info.packageName] ?: 0,
+                    system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                    widget = info.packageName in widgets,
+                    blocked = blocked[info.packageName] ?: 0,
                 )
             }
-            .sortedWith(compareByDescending<SleepApp> { it.strict }.thenBy { it.label.lowercase() })
+            .sortedWith(
+                compareByDescending<SleepApp> { it.hasAnyRule }
+                    .thenByDescending { it.blocked }
+                    .thenBy { it.label.lowercase() },
+            )
+    }
+
+    /** Single batched PM query for packages declaring BOOT_COMPLETED or LOCKED_BOOT_COMPLETED receivers. */
+    private fun queryBootPackages(pm: PackageManager): Set<String> {
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or
+            PackageManager.MATCH_DIRECT_BOOT_AWARE or
+            PackageManager.MATCH_DIRECT_BOOT_UNAWARE
+        val out = HashSet<String>()
+        for (action in arrayOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_LOCKED_BOOT_COMPLETED)) {
+            runCatching { pm.queryBroadcastReceivers(Intent(action), flags) }
+                .getOrNull()
+                ?.forEach { ri -> ri.activityInfo?.packageName?.let(out::add) }
+        }
+        return out
     }
 
     /** The framework refuses privileged and persistent apps; of the other system apps only those with a launcher icon are worth listing. */
@@ -122,6 +155,8 @@ class LelapRepository(private val context: Context) {
     companion object {
         private const val SERVICE = "yasvara_lelap"
         const val STRICT = "strict"
+        const val NOBOOT = "noboot"
+        const val NOCHAIN = "nochain"
         const val PUSH = "push"
         const val JOB = "job"
         const val SENSOR = "sensor"
@@ -129,6 +164,6 @@ class LelapRepository(private val context: Context) {
         const val PACKAGE = "package"
         const val SYNC = "sync"
         const val SETTING = "setting"
-        val KINDS = listOf(STRICT, PUSH, JOB, SENSOR, COMPONENT, PACKAGE, SYNC, SETTING)
+        val KINDS = listOf(STRICT, NOBOOT, NOCHAIN, PUSH, JOB, SENSOR, COMPONENT, PACKAGE, SYNC, SETTING)
     }
 }

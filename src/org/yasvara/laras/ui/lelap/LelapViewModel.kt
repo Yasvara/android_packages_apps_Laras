@@ -43,6 +43,15 @@ class LelapViewModel(app: Application) : AndroidViewModel(app) {
     fun setStrict(packageName: String, on: Boolean) =
         edit { repository.change(listOf(Rule(LelapRepository.STRICT, packageName)), on) }
 
+    fun setNoBoot(packageName: String, on: Boolean) =
+        edit { repository.change(listOf(Rule(LelapRepository.NOBOOT, packageName)), on) }
+
+    fun setNoChain(packageName: String, on: Boolean) =
+        edit { repository.change(listOf(Rule(LelapRepository.NOCHAIN, packageName)), on) }
+
+    fun setNoPush(packageName: String, on: Boolean) =
+        edit { repository.change(listOf(Rule(LelapRepository.PUSH, packageName)), on) }
+
     fun setCut(cut: Cut, on: Boolean) = edit { repository.change(cut.rules, on) }
 
     fun clearEvents() = edit {

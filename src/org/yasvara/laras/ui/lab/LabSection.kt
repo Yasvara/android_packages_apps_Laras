@@ -5,7 +5,6 @@
 
 package org.yasvara.laras.ui.lab
 
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,10 +37,16 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.yasvara.laras.R
 import org.yasvara.laras.catalog.BatteryStyle
@@ -55,12 +61,107 @@ import org.yasvara.laras.ui.components.CheckSwitch
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.groupedShape
 
-/** Lab: the Advanced gate, and on debuggable builds the tools used to test theme apply. */
+/** Lab: the Advanced gate, and on userdebug/eng builds the on-demand debug & test tools. */
 @Composable
 fun LabSection(prefs: PrefSnapshot, editor: PrefEditor, viewModel: LarasViewModel) {
+    val advanced = prefs[Prefs.larasAdvanced]
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         AdvancedGate(prefs, editor)
-        if (runCatching { Build.IS_DEBUGGABLE }.getOrDefault(false)) ThemeTestTools(prefs, viewModel)
+        if (advanced && DebugProfileController.isAvailable) {
+            DebugProfilingTools()
+            ThemeTestTools(prefs, viewModel)
+        }
+    }
+}
+
+@Composable
+private fun DebugProfilingTools() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var state by remember { mutableStateOf(DebugProfileController.read(context)) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                state = DebugProfileController.read(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Text(
+        stringResource(R.string.lab_profiling_title),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+    )
+
+    val entries = DebugToggle.entries
+    val totalRows = entries.size + 1
+
+    val masterSummary = if (state.anyActive) {
+        pluralStringResource(R.plurals.lab_profiling_active_count, state.activeCount, state.activeCount)
+    } else {
+        stringResource(R.string.lab_profiling_idle_summary)
+    }
+
+    DebugSwitchRow(
+        title = stringResource(R.string.lab_profiling_master),
+        summary = masterSummary,
+        checked = state.anyActive,
+        index = 0,
+        count = totalRows,
+        onCheckedChange = { on ->
+            scope.launch {
+                state = withContext(Dispatchers.IO) { DebugProfileController.setMaster(context, on) }
+            }
+        },
+    )
+
+    entries.forEachIndexed { i, toggle ->
+        DebugSwitchRow(
+            title = stringResource(toggle.titleRes),
+            summary = stringResource(toggle.summaryRes),
+            checked = state[toggle],
+            index = i + 1,
+            count = totalRows,
+            onCheckedChange = { on ->
+                scope.launch {
+                    state = withContext(Dispatchers.IO) { DebugProfileController.set(context, toggle, on) }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DebugSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    index: Int,
+    count: Int,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Surface(shape = groupedShape(index, count), color = LarasSurfaces.card) {
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+                .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            CheckSwitch(checked)
+        }
     }
 }
 

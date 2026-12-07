@@ -153,7 +153,7 @@ private val SEARCH_DESTINATIONS = listOf(
     FeatureDestination(R.string.group_modules, R.string.kait_hero_title, Route.Kait(), listOf("kait", "xposed", "lsposed", "module", "repo")),
     FeatureDestination(R.string.visibility_title, R.string.visibility_entry_summary, Route.AppVisibility, listOf("tabir", "hide", "hma", "applist")),
     FeatureDestination(R.string.updates_title, R.string.updates_entry_summary, Route.AppUpdates(), listOf("play store", "rollback", "vault", "pause")),
-    FeatureDestination(R.string.lelap_apps_title, R.string.lelap_apps_entry_summary, Route.LelapApps, listOf("lelap", "sleep", "battery", "freeze")),
+    FeatureDestination(R.string.lelap_apps_title, R.string.lelap_apps_entry_summary, Route.LelapApps, listOf("lelap", "sleep", "battery", "freeze", "autostart", "boot", "chain")),
     FeatureDestination(R.string.lelap_cuts_title, R.string.lelap_cuts_entry_summary, Route.LelapCuts, listOf("lelap", "telemetry", "tracking", "gms")),
     FeatureDestination(R.string.padat_title, R.string.padat_entry_summary, Route.Padat(), listOf("compress", "f2fs", "zstd", "lz4", "storage")),
     FeatureDestination(R.string.pasang_title, R.string.pasang_entry_summary, Route.Pasang, listOf("ota", "update", "system update", "pasang", "slot", "firmware", "overlay")),
@@ -167,7 +167,7 @@ private val SEARCH_DESTINATIONS = listOf(
     FeatureDestination(R.string.pijar_title, R.string.pijar_entry_summary, Route.Brightness, listOf("brightness", "kecerahan", "hbm", "sunlight", "nits")),
     FeatureDestination(R.string.group_apps, R.string.group_apps_summary, Route.Group(SystemGroup.APPS), listOf("spoof", "photos", "snapchat", "netflix")),
     FeatureDestination(R.string.group_keyboard, R.string.group_keyboard_summary, Route.Group(SystemGroup.KEYBOARD), listOf("ketik", "gboard", "writing tools")),
-    FeatureDestination(R.string.group_lab, R.string.group_lab_summary, Route.Group(SystemGroup.LAB), listOf("advanced", "experimental")),
+    FeatureDestination(R.string.group_lab, R.string.group_lab_summary, Route.Group(SystemGroup.LAB), listOf("advanced", "experimental", "debug", "perfetto", "simpleperf", "profiling", "logging", "pmsg", "ftrace")),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

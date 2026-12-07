@@ -22,10 +22,12 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
@@ -65,9 +67,11 @@ import org.yasvara.laras.ui.components.LarasBadge
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
 import org.yasvara.laras.ui.components.LarasHeroBackdrop
+import org.yasvara.laras.ui.components.LarasModalSheet
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasShapes
+import org.yasvara.laras.ui.components.LarasSplitSwitchRow
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.LarasTabBar
@@ -85,6 +89,8 @@ private enum class LelapTab(val label: Int) {
 
 private enum class AppFilter(val label: Int, val icon: ImageVector, val test: (SleepApp) -> Boolean) {
     ALL(R.string.lelap_filter_all, Icons.Rounded.Apps, { true }),
+    AUTOSTART(R.string.lelap_filter_autostart, Icons.Rounded.PowerSettingsNew, { it.hasBootReceiver || it.noBoot }),
+    NO_AUTOSTART(R.string.lelap_filter_no_autostart, Icons.Rounded.LinkOff, { it.noBoot || it.noChain }),
     ON(R.string.lelap_filter_on, Icons.Rounded.Bedtime, { it.strict }),
     SUGGESTED(R.string.lelap_filter_suggested, Icons.Rounded.AutoAwesome, { !it.strict && !it.notifications }),
     NOISY(R.string.lelap_filter_noisy, Icons.Rounded.NotificationsOff, { it.blocked > 0 }),
@@ -94,6 +100,8 @@ private enum class AppFilter(val label: Int, val icon: ImageVector, val test: (S
 
 private enum class LogFilter(val label: Int, val icon: ImageVector, val kinds: Set<String>) {
     ALL(R.string.lelap_log_all, Icons.Rounded.Apps, emptySet()),
+    BOOT(R.string.lelap_log_boot, Icons.Rounded.PowerSettingsNew, setOf("boot")),
+    CHAIN(R.string.lelap_log_chain, Icons.Rounded.LinkOff, setOf("chain")),
     START(R.string.lelap_log_start, Icons.Rounded.PlayArrow, setOf("start")),
     JOB(R.string.lelap_log_job, Icons.Rounded.Schedule, setOf("job")),
     PUSH(R.string.lelap_log_push, Icons.Rounded.NotificationsActive, setOf("push")),
@@ -130,6 +138,7 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
     var filter by rememberSaveable { mutableStateOf(AppFilter.ALL) }
     var logFilter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var inspectPkg by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
 
     val shown = remember(ui.apps, query, filter) {
@@ -167,7 +176,10 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
                     tab = LelapTab.APPS
                     filter = AppFilter.ON
                 },
-                StatFigure(ui.apps.count { it.asleep }.toString(), stringResource(R.string.lelap_stat_asleep)),
+                StatFigure(ui.apps.count { it.noBoot }.toString(), stringResource(R.string.lelap_stat_noboot)) {
+                    tab = LelapTab.APPS
+                    filter = AppFilter.NO_AUTOSTART
+                },
                 StatFigure(ui.events.size.toString(), stringResource(R.string.lelap_stat_blocked)) {
                     tab = LelapTab.ACTIVITY
                 },
@@ -225,23 +237,13 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
                 }
                 items(shown.size, key = { "app:" + shown[it].packageName }) { i ->
                     val app = shown[i]
-                    LarasSwitchRow(
+                    LarasSplitSwitchRow(
                         title = app.label,
-                        summary = stringResource(
-                            when {
-                                app.asleep && app.widget -> R.string.lelap_app_widget
-                                app.asleep -> R.string.lelap_app_asleep
-                                app.strict -> R.string.lelap_app_strict
-                                !app.notifications -> R.string.lelap_app_suggested
-                                else -> R.string.lelap_app_normal
-                            },
-                        ),
+                        summary = appSummary(app),
                         checked = app.strict,
                         leading = { AppIcon(app.packageName, size = 38.dp) },
-                        badge = if (app.blocked > 0) {
-                            { LarasBadge(stringResource(R.string.lelap_app_blocked, app.blocked), pill = true) }
-                        } else null,
                         shape = groupedShape(i, shown.size),
+                        onClick = { inspectPkg = app.packageName },
                         onCheckedChange = { on ->
                             if (on && app.notifications) confirm = app.packageName
                             else viewModel.setStrict(app.packageName, on)
@@ -273,6 +275,22 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
                     ) { expanded = if (expanded == group.packageName) null else group.packageName }
                 }
             }
+        }
+    }
+
+    inspectPkg?.let { pkg ->
+        ui.apps.firstOrNull { it.packageName == pkg }?.let { app ->
+            AppControlSheet(
+                app = app,
+                onDismiss = { inspectPkg = null },
+                onStrictChange = { on ->
+                    if (on && app.notifications) confirm = app.packageName
+                    else viewModel.setStrict(app.packageName, on)
+                },
+                onNoBootChange = { viewModel.setNoBoot(app.packageName, it) },
+                onNoChainChange = { viewModel.setNoChain(app.packageName, it) },
+                onNoPushChange = { viewModel.setNoPush(app.packageName, it) },
+            )
         }
     }
 
@@ -346,8 +364,100 @@ fun LelapCutsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
 }
 
 @Composable
+private fun appSummary(app: SleepApp): String {
+    val parts = ArrayList<String>(4)
+    when {
+        app.asleep && app.widget -> parts += stringResource(R.string.lelap_app_widget)
+        app.asleep -> parts += stringResource(R.string.lelap_app_asleep)
+        app.strict -> parts += stringResource(R.string.lelap_app_strict)
+    }
+    if (app.noBoot) parts += stringResource(R.string.lelap_tag_noboot)
+    if (app.noChain) parts += stringResource(R.string.lelap_tag_nochain)
+    if (app.noPush) parts += stringResource(R.string.lelap_tag_nopush)
+    if (app.blocked > 0) parts += stringResource(R.string.lelap_app_blocked, app.blocked)
+    if (parts.isNotEmpty()) return parts.joinToString(" · ")
+    return stringResource(
+        when {
+            app.hasBootReceiver -> R.string.lelap_app_has_boot
+            !app.notifications -> R.string.lelap_app_suggested
+            else -> R.string.lelap_app_normal
+        },
+    )
+}
+
+@Composable
+private fun AppControlSheet(
+    app: SleepApp,
+    onDismiss: () -> Unit,
+    onStrictChange: (Boolean) -> Unit,
+    onNoBootChange: (Boolean) -> Unit,
+    onNoChainChange: (Boolean) -> Unit,
+    onNoPushChange: (Boolean) -> Unit,
+) {
+    LarasModalSheet(onDismiss = onDismiss) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AppIcon(app.packageName, size = 44.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    app.label,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    app.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (app.hasBootReceiver) {
+                LarasBadge(stringResource(R.string.lelap_badge_boot), pill = true)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LarasSwitchRow(
+                title = stringResource(R.string.lelap_sheet_noboot_title),
+                summary = stringResource(R.string.lelap_sheet_noboot_summary),
+                checked = app.noBoot,
+                shape = groupedShape(0, 4),
+                onCheckedChange = onNoBootChange,
+            )
+            LarasSwitchRow(
+                title = stringResource(R.string.lelap_sheet_nochain_title),
+                summary = stringResource(R.string.lelap_sheet_nochain_summary),
+                checked = app.noChain,
+                shape = groupedShape(1, 4),
+                onCheckedChange = onNoChainChange,
+            )
+            LarasSwitchRow(
+                title = stringResource(R.string.lelap_sheet_nopush_title),
+                summary = stringResource(R.string.lelap_sheet_nopush_summary),
+                checked = app.noPush,
+                shape = groupedShape(2, 4),
+                onCheckedChange = onNoPushChange,
+            )
+            LarasSwitchRow(
+                title = stringResource(R.string.lelap_sheet_strict_title),
+                summary = stringResource(R.string.lelap_sheet_strict_summary),
+                checked = app.strict,
+                shape = groupedShape(3, 4),
+                onCheckedChange = onStrictChange,
+            )
+        }
+    }
+}
+
+@Composable
 private fun kindLabel(kind: String) = stringResource(
     when (kind) {
+        "boot" -> R.string.lelap_event_boot
+        "chain" -> R.string.lelap_event_chain
         "start" -> R.string.lelap_event_start
         "push" -> R.string.lelap_event_push
         "job" -> R.string.lelap_event_job
