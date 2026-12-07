@@ -196,7 +196,7 @@ class PasangRepository(private val context: Context) {
     }
 
     private fun service(): IPasang? = runCatching {
-        val binder = ServiceManager.checkService(SERVICE_NAME) ?: return null
+        val binder = ServiceManager.waitForService(SERVICE_NAME) ?: return null
         IPasang.Stub.asInterface(binder)
     }.onFailure {
         Log.w(TAG, "Failed to connect to $SERVICE_NAME", it)
@@ -466,7 +466,7 @@ class PasangRepository(private val context: Context) {
          */
         fun syncRecoveryTheme(seedArgb: Int, oledBlack: Boolean) {
             runCatching {
-                val binder = ServiceManager.checkService(SERVICE_NAME) ?: return
+                val binder = ServiceManager.waitForService(SERVICE_NAME) ?: return
                 val svc = IPasang.Stub.asInterface(binder) ?: return
                 val loc = Locale.getDefault()
                 val tag = "${loc.language}_${loc.country}".take(7)
