@@ -29,6 +29,7 @@ enum class DebugToggle(
     val secureKey: String?,
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int,
+    val defaultEnabled: Boolean = false,
 ) {
     PERFETTO(
         prop = "persist.yasvara.debug.perfetto",
@@ -47,6 +48,13 @@ enum class DebugToggle(
         secureKey = "yasvara_dbg_logs",
         titleRes = R.string.lab_dbg_logs,
         summaryRes = R.string.lab_dbg_logs_summary,
+    ),
+    LOGGING(
+        prop = "persist.yasvara.debug.logging",
+        secureKey = "yasvara_dbg_logging",
+        titleRes = R.string.lab_dbg_logging,
+        summaryRes = R.string.lab_dbg_logging_summary,
+        defaultEnabled = true,
     ),
     PMSG(
         prop = "persist.yasvara.debug.pmsg",
@@ -110,13 +118,14 @@ object DebugProfileController {
 
     /**
      * Master switch:
-     * - Turning ON arms the core profiling preset (Perfetto + Simpleperf).
+     * - Turning ON arms the core profiling preset (Perfetto + Simpleperf + logd).
      * - Turning OFF disables every debug/profiling toggle at once (zero idle overhead).
      */
     fun setMaster(context: Context, enabled: Boolean): DebugProfileState {
         if (enabled) {
             writeOne(context, DebugToggle.PERFETTO, true)
             writeOne(context, DebugToggle.SIMPLEPERF, true)
+            writeOne(context, DebugToggle.LOGGING, true)
         } else {
             for (toggle in DebugToggle.entries) {
                 writeOne(context, toggle, false)
@@ -128,9 +137,10 @@ object DebugProfileController {
     private fun readOne(context: Context, toggle: DebugToggle): Boolean {
         val secureKey = toggle.secureKey
         if (secureKey != null) {
+            val fallback = if (toggle.defaultEnabled) 1 else 0
             return runCatching {
-                Settings.Secure.getInt(context.contentResolver, secureKey, 0) == 1
-            }.getOrDefault(false)
+                Settings.Secure.getInt(context.contentResolver, secureKey, fallback) == 1
+            }.getOrDefault(toggle.defaultEnabled)
         }
         return readBinderStatsEnabled(context)
     }

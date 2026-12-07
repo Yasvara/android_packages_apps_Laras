@@ -453,6 +453,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lab_dbg_simpleperf_summary">Relaxes perf_harden and exposes kernel symbols (kptr_restrict=0)</string>
     <string name="lab_dbg_logs">Verbose audio &amp; kernel logs</string>
     <string name="lab_dbg_logs_summary">Enables PAL/AGM debug logs and raises kernel printk to INFO</string>
+    <string name="lab_dbg_logging">Logging daemon (logd)</string>
+    <string name="lab_dbg_logging_summary">On by default; turn off for zero log overhead during daily use</string>
     <string name="lab_dbg_pmsg">Pstore log mirror (/dev/pmsg0)</string>
     <string name="lab_dbg_pmsg_summary">Mirrors logcat writes to kernel pstore across reboots and crashes</string>
     <string name="lab_dbg_sf_trace">SurfaceFlinger transaction trace</string>
