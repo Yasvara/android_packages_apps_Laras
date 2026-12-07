@@ -25,8 +25,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.yasvara.laras.R
 import org.yasvara.laras.data.integrity.ChainOrigin
-import org.yasvara.laras.data.integrity.EvokerProvider
 import org.yasvara.laras.data.integrity.KeyboxPayload
+import org.yasvara.laras.data.integrity.KeyboxProvider
 import org.yasvara.laras.data.integrity.FailureKind
 import org.yasvara.laras.data.integrity.FetchException
 import org.yasvara.laras.data.integrity.FetchFailure
@@ -301,11 +301,18 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         installKeybox(text, R.string.keybox_imported)
     }
 
-    /** Called only after the sheet's explicit remote-credential/replacement confirmation. */
+    /** Called only after the sheet's explicit Evoker remote-credential confirmation. */
     fun syncEvoker() = keyboxOperation(syncing = true) {
-        val text = EvokerProvider.fetch()
+        val text = KeyboxProvider.fetchEvoker()
         installKeybox(text, R.string.keybox_evoker_synced)
     }
+
+    /** Called only after the user confirms and completes download in the in-app KOWX712 WebView. */
+    fun downloadFromKowx(url: String, cookies: String?, userAgent: String?) =
+        keyboxOperation(syncing = true) {
+            val text = KeyboxProvider.fetchKowxDownload(url, cookies, userAgent)
+            installKeybox(text, R.string.keybox_kowx_synced)
+        }
 
     fun cancelKeyboxSync() {
         if (_state.value.keybox.syncing) keyboxJob?.cancel()
@@ -324,7 +331,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                     val revocation = keybox.checkRevocation(force = true)
                     _state.update {
                         it.copy(check = CheckUi(), keybox = it.keybox.copy(info = result.info,
-                            revocation = revocation, interim = false,
+                            revocation = revocation, interim = false, suggestBrowser = false,
                             notice = Notice(app.getString(successMessage))))
                     }
                 }
@@ -339,7 +346,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                 PlayServices.markRestartNeeded(autoHandledByService = true)
                 _state.update {
                     it.copy(check = CheckUi(), keybox = it.keybox.copy(info = null,
-                        revocation = Revocation.Unknown(), interim = false,
+                        revocation = Revocation.Unknown(), interim = false, suggestBrowser = false,
                         notice = Notice(app.getString(R.string.keybox_deleted))))
                 }
             } else {
@@ -367,7 +374,9 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun keyboxOperation(syncing: Boolean = false, block: suspend () -> Unit) {
         if (!_state.value.loaded || _state.value.check.running || !KEYBOX_OPERATION.tryLock()) return
-        _state.update { it.copy(keybox = it.keybox.copy(busy = true, syncing = syncing, notice = null)) }
+        _state.update {
+            it.copy(keybox = it.keybox.copy(busy = true, syncing = syncing, notice = null, suggestBrowser = false))
+        }
         keyboxJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 block()
@@ -377,7 +386,12 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 throw e
             } catch (e: FetchException) {
-                keyboxNotice(app.getString(R.string.keybox_sync_failed, app.describe(e.failure)), error = true)
+                val failure = e.failure
+                keyboxNotice(
+                    app.getString(R.string.keybox_sync_failed, app.describe(failure)),
+                    error = true,
+                    suggestBrowser = failure.kind == FailureKind.HTTP,
+                )
             } catch (_: Exception) {
                 keyboxNotice(app.getString(R.string.keybox_operation_failed), error = true)
             } finally {
@@ -387,8 +401,10 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun keyboxNotice(text: String, error: Boolean) =
-        _state.update { it.copy(keybox = it.keybox.copy(notice = Notice(text, error))) }
+    private fun keyboxNotice(text: String, error: Boolean, suggestBrowser: Boolean = false) =
+        _state.update {
+            it.copy(keybox = it.keybox.copy(notice = Notice(text, error), suggestBrowser = suggestBrowser))
+        }
 
     // ---- Attestation & keybox revocation check ------------------------------------------
 

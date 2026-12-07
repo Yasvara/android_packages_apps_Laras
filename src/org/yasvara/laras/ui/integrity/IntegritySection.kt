@@ -4,6 +4,8 @@
  */
 package org.yasvara.laras.ui.integrity
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,18 +16,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.yasvara.laras.data.integrity.KeyboxProvider
 
 private enum class OpenSheet { PROFILE, PIXEL_PICKER, SAVED_PROFILES, CUSTOM_PIF, KEYBOX }
 
 /** The Integrity group: keybox attestation & revocation status, then PIF, keybox and target apps. */
 @Composable
 fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = viewModel()) {
+    val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.reload() }
     var sheet by rememberSaveable { mutableStateOf<OpenSheet?>(null) }
+    var showProviderWebView by rememberSaveable { mutableStateOf(false) }
+
+    val openKowxExternal = {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KeyboxProvider.KOWX_WEBSITE_URL)))
+        }
+        Unit
+    }
 
     val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         it?.let(viewModel::importProfile)
@@ -94,9 +107,25 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onImport = { keyboxPicker.launch(anyFile) },
             onCheck = viewModel::checkRevocation,
             onDelete = viewModel::deleteKeybox,
-            onSync = viewModel::syncEvoker,
+            onSyncEvoker = viewModel::syncEvoker,
+            onOpenKowx = { showProviderWebView = true },
             onCancelSync = viewModel::cancelKeyboxSync,
+            onOpenKowxExternal = openKowxExternal,
         )
         null -> Unit
+    }
+
+    if (showProviderWebView) {
+        KeyboxWebViewDialog(
+            onDismiss = { showProviderWebView = false },
+            onOpenExternalBrowser = {
+                showProviderWebView = false
+                openKowxExternal()
+            },
+            onCapturedDownload = { url, cookies, userAgent ->
+                showProviderWebView = false
+                viewModel.downloadFromKowx(url, cookies, userAgent)
+            },
+        )
     }
 }

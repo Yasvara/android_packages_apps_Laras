@@ -40,6 +40,8 @@ data class KeyboxUi(
     /** True only during the cancellable download, not during service publication. */
     val syncing: Boolean = false,
     val notice: Notice? = null,
+    /** True when the remote provider asked for browser verification or failed with an HTTP status. */
+    val suggestBrowser: Boolean = false,
     /** True while the private key still sits in Settings (service unreachable). */
     val interim: Boolean = false,
 )

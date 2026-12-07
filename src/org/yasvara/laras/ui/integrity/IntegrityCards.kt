@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -1127,6 +1128,8 @@ private fun ExpressiveActionTile(
 }
 
 /** Material 3 Expressive keybox sheet: certificate card, live revocation status, and actions. */
+private enum class KeyboxSource { EVOKER, KOWX }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun KeyboxSheet(
@@ -1135,11 +1138,13 @@ internal fun KeyboxSheet(
     onImport: () -> Unit,
     onCheck: () -> Unit,
     onDelete: () -> Unit,
-    onSync: () -> Unit,
+    onSyncEvoker: () -> Unit,
+    onOpenKowx: () -> Unit,
     onCancelSync: () -> Unit,
+    onOpenKowxExternal: () -> Unit,
 ) {
     var confirm by rememberSaveable { mutableStateOf(false) }
-    var confirmSync by rememberSaveable { mutableStateOf(false) }
+    var confirmSource by rememberSaveable { mutableStateOf<KeyboxSource?>(null) }
     var confirmImport by rememberSaveable { mutableStateOf(false) }
     val info = ui.info
     val colors = MaterialTheme.colorScheme
@@ -1250,8 +1255,8 @@ internal fun KeyboxSheet(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
-                onClick = { confirmSync = true },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                onClick = { confirmSource = KeyboxSource.EVOKER },
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("keybox_sync_evoker_button"),
                 shape = CircleShape,
                 enabled = !ui.busy,
             ) {
@@ -1265,9 +1270,28 @@ internal fun KeyboxSheet(
             }
             if (ui.syncing) {
                 TextButton(onCancelSync, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+            } else {
+                OutlinedButton(
+                    onClick = { confirmSource = KeyboxSource.KOWX },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("keybox_open_kowx_button"),
+                    shape = CircleShape,
+                    enabled = !ui.busy,
+                ) {
+                    Icon(Icons.Rounded.Link, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.keybox_kowx_sync))
+                }
+                if (ui.suggestBrowser) {
+                    TextButton(
+                        onClick = onOpenKowxExternal,
+                        modifier = Modifier.fillMaxWidth().testTag("keybox_open_browser_button"),
+                    ) {
+                        Text(stringResource(R.string.keybox_kowx_open_browser))
+                    }
+                }
             }
             Text(
-                stringResource(R.string.keybox_evoker_hint),
+                stringResource(R.string.keybox_provider_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -1316,17 +1340,43 @@ internal fun KeyboxSheet(
             dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (confirmSync) {
+    confirmSource?.let { source ->
+        val isEvoker = source == KeyboxSource.EVOKER
         AlertDialog(
-            onDismissRequest = { confirmSync = false },
-            title = { Text(stringResource(R.string.keybox_evoker_confirm_title)) },
-            text = { Text(stringResource(R.string.keybox_evoker_confirm_body)) },
+            onDismissRequest = { confirmSource = null },
+            title = {
+                Text(
+                    stringResource(
+                        if (isEvoker) R.string.keybox_evoker_confirm_title
+                        else R.string.keybox_kowx_confirm_title,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (isEvoker) R.string.keybox_evoker_confirm_body
+                        else R.string.keybox_kowx_confirm_body,
+                    ),
+                )
+            },
             confirmButton = {
-                TextButton({ confirmSync = false; onSync() }, enabled = !ui.busy) {
-                    Text(stringResource(R.string.keybox_evoker_sync))
+                TextButton(
+                    onClick = {
+                        confirmSource = null
+                        if (isEvoker) onSyncEvoker() else onOpenKowx()
+                    },
+                    enabled = !ui.busy,
+                ) {
+                    Text(
+                        stringResource(
+                            if (isEvoker) R.string.keybox_evoker_sync
+                            else R.string.keybox_kowx_sync,
+                        ),
+                    )
                 }
             },
-            dismissButton = { TextButton({ confirmSync = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton({ confirmSource = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (confirmImport) {
