@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -151,6 +152,7 @@ fun LarasSplitSwitchRow(
     shape: Shape = LarasShapes.Card,
     containerColor: Color = LarasSurfaces.card,
     switchEnabled: Boolean = true,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = containerColor) {
         Row(
@@ -180,6 +182,9 @@ fun LarasSplitSwitchRow(
                         overflow = TextOverflow.Ellipsis,
                         color = summaryColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    footer?.let {
+                        Box(Modifier.padding(top = 6.dp)) { it() }
+                    }
                 }
             }
             VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 14.dp))
@@ -494,6 +499,45 @@ fun LarasBadge(
             ),
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * Compact toggleable rule chip for per-app control rows (Lelap). Outlined when the
+ * rule is off, filled secondary container when it is on.
+ */
+@Composable
+fun LarasRuleChip(
+    label: String,
+    active: Boolean,
+    icon: ImageVector,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .clip(LarasShapes.Pill)
+            .toggleable(active, role = Role.Switch, onValueChange = onToggle),
+        shape = LarasShapes.Pill,
+        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        contentColor = if (active) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = BorderStroke(
+            1.dp,
+            if (active) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+        ),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 

@@ -68,6 +68,7 @@ import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
 import org.yasvara.laras.ui.components.LarasHeroBackdrop
 import org.yasvara.laras.ui.components.LarasModalSheet
+import org.yasvara.laras.ui.components.LarasRuleChip
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasShapes
@@ -243,6 +244,32 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
                         checked = app.strict,
                         leading = { AppIcon(app.packageName, size = 38.dp) },
                         shape = groupedShape(i, shown.size),
+                        footer = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (app.hasBootReceiver || app.noBoot) {
+                                    LarasRuleChip(
+                                        label = stringResource(R.string.lelap_tag_noboot),
+                                        active = app.noBoot,
+                                        icon = Icons.Rounded.PowerSettingsNew,
+                                        onToggle = { viewModel.setNoBoot(app.packageName, it) },
+                                    )
+                                }
+                                LarasRuleChip(
+                                    label = stringResource(R.string.lelap_tag_nochain),
+                                    active = app.noChain,
+                                    icon = Icons.Rounded.LinkOff,
+                                    onToggle = { viewModel.setNoChain(app.packageName, it) },
+                                )
+                                if (app.noPush || app.notifications) {
+                                    LarasRuleChip(
+                                        label = stringResource(R.string.lelap_tag_nopush),
+                                        active = app.noPush,
+                                        icon = Icons.Rounded.NotificationsOff,
+                                        onToggle = { viewModel.setNoPush(app.packageName, it) },
+                                    )
+                                }
+                            }
+                        },
                         onClick = { inspectPkg = app.packageName },
                         onCheckedChange = { on ->
                             if (on && app.notifications) confirm = app.packageName
