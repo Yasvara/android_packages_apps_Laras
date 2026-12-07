@@ -7,7 +7,6 @@
     <string name="pref_clock_face">Clock face</string>
     <string name="pref_clock_placement">Clock position</string>
     <string name="pref_clock_placement_summary">At the bottom, the large clock sits just above the lock icon</string>
-    <string name="clock_face_default">System</string>
     <string name="clock_axis_size">Size</string>
     <string name="clock_small_title">With notifications</string>
     <string name="clock_axis_small_align">Position</string>
@@ -30,8 +29,6 @@
     <string name="clock_aod_outline">Outline</string>
     <string name="clock_aod_thin">Thin</string>
     <string name="clock_aod_same">Same</string>
-    <string name="clock_apply">Apply</string>
-    <string name="clock_discard">Discard</string>
     <string name="element_wallpaper">Wallpaper</string>
     <string name="pref_depth">Depth effect</string>
     <string name="pref_depth_summary">The wallpaper\'s subject stands in front of the clock</string>

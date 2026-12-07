@@ -85,6 +85,7 @@ import org.yasvara.laras.data.integrity.AppProfilesRepository
 import org.yasvara.laras.data.integrity.Tier
 import org.yasvara.laras.ui.apps.AppsViewModel
 import org.yasvara.laras.ui.components.BadgeTone
+import org.yasvara.laras.ui.components.loadAppIcon
 import org.yasvara.laras.ui.integrity.Health
 import org.yasvara.laras.ui.integrity.IntegrityViewModel
 
@@ -141,10 +142,7 @@ fun rememberHomeFacts(prefs: PrefSnapshot): HomeFacts {
     var icons by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
     LaunchedEffect(spoofed) {
         icons = withContext(Dispatchers.IO) {
-            spoofed.mapNotNull { pkg ->
-                runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
-                    ?.toBitmap(96, 96)?.asImageBitmap()
-            }.take(3)
+            spoofed.take(3).mapNotNull { pkg -> loadAppIcon(context, pkg, px = 96) }
         }
     }
     return system.copy(
@@ -155,7 +153,12 @@ fun rememberHomeFacts(prefs: PrefSnapshot): HomeFacts {
     )
 }
 
-private fun readSystem(context: Context): HomeFacts {
+@Volatile
+private var cachedWallpaperKey: Long = Long.MIN_VALUE
+@Volatile
+private var cachedWallpaperBitmap: ImageBitmap? = null
+
+private suspend fun readSystem(context: Context): HomeFacts {
     val icons = LauncherIcons(context, SettingsRepository(context))
     val shapes = runCatching { icons.shapes() }.getOrDefault(emptyList())
     val chosen = runCatching { icons.choice().shape }.getOrNull()
@@ -164,13 +167,23 @@ private fun readSystem(context: Context): HomeFacts {
     val wallpaper = try {
         // The lock wallpaper, or the home one when the lock screen shares it.
         val manager = WallpaperManager.getInstance(context)
-        val drawable = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            manager.getDrawable(WallpaperManager.FLAG_LOCK) ?: manager.getDrawable(WallpaperManager.FLAG_SYSTEM)
+        val lockId = manager.getWallpaperId(WallpaperManager.FLAG_LOCK)
+        val sysId = manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+        val wpKey = (lockId.toLong() shl 32) or (sysId.toLong() and 0xFFFFFFFFL)
+        if (wpKey == cachedWallpaperKey && cachedWallpaperBitmap != null) {
+            cachedWallpaperBitmap
         } else {
-            @Suppress("DEPRECATION")
-            manager.drawable
+            val drawable = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                manager.getDrawable(WallpaperManager.FLAG_LOCK) ?: manager.getDrawable(WallpaperManager.FLAG_SYSTEM)
+            } else {
+                @Suppress("DEPRECATION")
+                manager.drawable
+            }
+            drawable?.toBitmap(270, 540)?.asImageBitmap().also {
+                cachedWallpaperBitmap = it
+                cachedWallpaperKey = wpKey
+            }
         }
-        drawable?.toBitmap(270, 540)?.asImageBitmap()
     } catch (e: Throwable) {
         // Without a readable wallpaper the miniature keeps the theme's own gradient.
         Log.w(TAG, "No wallpaper for the style card", e)
@@ -199,10 +212,7 @@ private fun readSystem(context: Context): HomeFacts {
         navMode = nav,
         volumes = volumes,
         pentasGames = pentas.first.size,
-        pentasIcons = pentas.first.take(3).mapNotNull { pkg ->
-            runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
-                ?.toBitmap(96, 96)?.asImageBitmap()
-        },
+        pentasIcons = pentas.first.take(3).mapNotNull { pkg -> loadAppIcon(context, pkg, px = 96) },
         pentasLast = pentas.second,
     )
 }

@@ -103,7 +103,6 @@ import org.yasvara.laras.ui.components.StatFigure
 import org.yasvara.laras.ui.components.StatusLine
 import org.yasvara.laras.ui.components.SwitchRow
 import org.yasvara.laras.ui.components.Tone
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -233,11 +232,6 @@ fun AppVisibilityScreen(onBack: () -> Unit, viewModel: AppVisibilityViewModel = 
             return@Page
         }
 
-        if (ui.isPreview) {
-            item("ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
 
         when (tab) {
             TabirTab.HOME -> homeContent(

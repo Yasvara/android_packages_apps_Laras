@@ -79,7 +79,6 @@ import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -101,9 +100,6 @@ fun AppUpdatesScreen(
     LaunchedEffect(focus) { focus?.let(viewModel::open) }
 
     Page(stringResource(R.string.updates_title), onBack) {
-        if (ui.isPreview) {
-            item("ui_preview") { UiPreviewBanner(Modifier.padding(bottom = 8.dp)) }
-        }
         item("summary") { SummaryCard(ui) }
         larasStickyControls(key = "updates_sticky_controls") {
             LarasSearchBar(

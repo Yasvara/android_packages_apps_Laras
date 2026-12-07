@@ -35,7 +35,6 @@
     <string name="pif_canary_warning">Print beta dan canary hanya cocok untuk konfigurasi STRONG dengan keybox valid. Keduanya tidak bisa lolos DEVICE sendirian.</string>
     <string name="pif_device">Perangkat Pixel</string>
     <string name="pif_device_none">Pilih perangkat Pixel</string>
-    <string name="pif_devices_load">Muat daftar Pixel</string>
     <string name="pif_devices_refresh">Segarkan daftar</string>
     <string name="pif_devices_search">Cari model Pixel atau codename</string>
     <string name="pif_devices_empty">Tidak ada perangkat Pixel yang cocok</string>

@@ -50,8 +50,28 @@ class SegmentationEngine(context: Context) : Closeable {
         scaled.getPixels(pixels, 0, side, 0, 0, side, side)
         scaled.recycle()
         val image = ByteBuffer.allocateDirect(input.numBytes()).order(ByteOrder.nativeOrder())
-        for (p in pixels) {
-            for (shift in intArrayOf(16, 8, 0)) put(image, input, ((p shr shift) and 0xFF) / 255f)
+        val inv255 = 1f / 255f
+        when (val type = input.dataType()) {
+            DataType.FLOAT32 -> {
+                for (p in pixels) {
+                    image.putFloat(((p ushr 16) and 0xFF) * inv255)
+                    image.putFloat(((p ushr 8) and 0xFF) * inv255)
+                    image.putFloat((p and 0xFF) * inv255)
+                }
+            }
+            DataType.UINT8, DataType.INT8 -> {
+                val q = input.quantizationParams()
+                val invScale = inv255 / q.scale
+                val zp = q.zeroPoint
+                val lo = if (type == DataType.UINT8) 0 else -128
+                val hi = if (type == DataType.UINT8) 255 else 127
+                for (p in pixels) {
+                    image.put(Math.round(((p ushr 16) and 0xFF) * invScale + zp).coerceIn(lo, hi).toByte())
+                    image.put(Math.round(((p ushr 8) and 0xFF) * invScale + zp).coerceIn(lo, hi).toByte())
+                    image.put(Math.round((p and 0xFF) * invScale + zp).coerceIn(lo, hi).toByte())
+                }
+            }
+            else -> error("Unsupported tensor type $type")
         }
         image.rewind()
 
@@ -138,8 +158,9 @@ class SegmentationEngine(context: Context) : Closeable {
         val logits = FloatArray(side * maskTensor.shape()[2]) { get(masks, maskTensor) }
         // The decoder's upsampling leaves a two-cell grid in its logits that shows as specks
         // wherever the model is less than certain; smoothing before the sigmoid removes it.
-        smooth(logits, side)
-        smooth(logits, side)
+        val scratch = FloatArray(logits.size)
+        smooth(logits, scratch, side)
+        smooth(logits, scratch, side)
         val coverage = FloatArray(logits.size) { 1f / (1f + kotlin.math.exp(-logits[it])) }
         val scoreIndex = decoder.getOutputIndex("scores")
         val score = (outputs[scoreIndex] as ByteBuffer).let {
@@ -176,9 +197,8 @@ class SegmentationEngine(context: Context) : Closeable {
          * A [1, 2, 1] / 4 blur across and down, edges clamped: it has no response at all to a
          * pattern that alternates every cell, and does not shift the mask.
          */
-        private fun smooth(grid: FloatArray, side: Int) {
+        private fun smooth(grid: FloatArray, tmp: FloatArray, side: Int) {
             val rows = grid.size / side
-            val tmp = FloatArray(grid.size)
             for (y in 0 until rows) for (x in 0 until side) {
                 val i = y * side + x
                 val l = grid[if (x > 0) i - 1 else i]

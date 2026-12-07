@@ -6,7 +6,6 @@
 <resources>
     <string name="tabir_tab_home">Home</string>
     <string name="tabir_tab_apps">Apps</string>
-    <string name="tabir_tab_rules">Rules</string>
     <string name="tabir_tab_templates">Templates</string>
     <string name="tabir_tab_simulate">View as</string>
 
@@ -41,7 +40,6 @@
 
     <string name="tabir_global_title">Global fallback rules</string>
     <string name="tabir_global_summary">Applies to apps without a per-app Blacklist or Whitelist rule</string>
-    <string name="tabir_per_app_title">Per-app overrides (HMA)</string>
     <string name="tabir_per_app_add">Configure app</string>
     <string name="tabir_per_app_empty">No per-app overrides yet. Tap any app in the Apps tab to configure.</string>
 
@@ -57,7 +55,6 @@
     <string name="tabir_mode_global">Global</string>
     <string name="tabir_mode_blacklist">Blacklist</string>
     <string name="tabir_mode_whitelist">Whitelist</string>
-    <string name="tabir_badge_default">Default</string>
     <string name="tabir_badge_detector">Detector</string>
     <string name="tabir_enable_per_app">Enable custom shield for this app</string>
     <string name="tabir_enable_per_app_summary">When off, this app inherits Global fallback rules</string>
@@ -73,9 +70,6 @@
     <string name="tabir_observer_summary_whitelist">Whitelist • %1$d template(s), %2$d allowed</string>
     <string name="tabir_observer_summary_global_active">Shielded by global scope</string>
 
-    <string name="tabir_templates_new">New template</string>
-    <string name="tabir_templates_new_whitelist">+ Whitelist</string>
-    <string name="tabir_templates_new_blacklist">+ Blacklist</string>
     <string name="tabir_templates_empty">No templates saved yet. Create a Whitelist or Blacklist template to reuse across multiple apps.</string>
     <string name="tabir_template_name">Template name</string>
     <string name="tabir_template_summary_blacklist">Blacklist • %1$d target(s) • %2$d app(s)</string>
@@ -90,12 +84,9 @@
     <string name="tabir_custom_whitelist_apps">Allowed visible apps</string>
     <string name="tabir_save">Save</string>
     <string name="tabir_delete">Delete</string>
-    <string name="tabir_cancel">Cancel</string>
     <string name="tabir_ok">Got it</string>
 
     <string name="tabir_action_force_stop">Force-stop hidden apps</string>
-    <string name="tabir_action_export">Export JSON backup</string>
-    <string name="tabir_action_import">Import JSON backup</string>
     <string name="tabir_stopped_toast">Force-stopped %1$d hidden package(s)</string>
     <string name="tabir_export_done">Tabir configuration exported</string>
     <string name="tabir_import_ok">Tabir configuration imported</string>

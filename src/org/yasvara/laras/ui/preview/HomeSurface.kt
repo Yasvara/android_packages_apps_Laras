@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -406,17 +407,19 @@ private fun ShapedAppBadge(
     content: Color,
 ) {
     Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            if (maskPath != null) {
-                val scaled = Path().apply {
-                    addPath(maskPath)
-                    transform(Matrix().apply { scale(size.width / 100f, size.height / 100f) })
+        Spacer(
+            Modifier.fillMaxSize().drawWithCache {
+                val scaled = maskPath?.let { mask ->
+                    Path().apply {
+                        addPath(mask)
+                        transform(Matrix().apply { scale(size.width / 100f, size.height / 100f) })
+                    }
                 }
-                drawPath(scaled, container)
-            } else {
-                drawCircle(container)
-            }
-        }
+                onDrawBehind {
+                    if (scaled != null) drawPath(scaled, container) else drawCircle(container)
+                }
+            },
+        )
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
     }
 }

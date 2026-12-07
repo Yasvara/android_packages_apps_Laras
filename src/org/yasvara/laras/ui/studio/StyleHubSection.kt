@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -292,18 +293,19 @@ fun StyleHubSection(
                                 colors.primary,
                             ).forEach { tint ->
                                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                                    Canvas(Modifier.fillMaxSize()) {
-                                        val mask = homeMaskPath
-                                        if (mask != null) {
-                                            val scaled = Path().apply {
-                                                addPath(mask)
-                                                transform(Matrix().apply { scale(size.width / 100f, size.height / 100f) })
+                                    Spacer(
+                                        Modifier.fillMaxSize().drawWithCache {
+                                            val scaled = homeMaskPath?.let { mask ->
+                                                Path().apply {
+                                                    addPath(mask)
+                                                    transform(Matrix().apply { scale(size.width / 100f, size.height / 100f) })
+                                                }
                                             }
-                                            drawPath(scaled, tint)
-                                        } else {
-                                            drawCircle(tint)
-                                        }
-                                    }
+                                            onDrawBehind {
+                                                if (scaled != null) drawPath(scaled, tint) else drawCircle(tint)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }

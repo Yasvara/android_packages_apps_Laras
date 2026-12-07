@@ -61,7 +61,6 @@ import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.Tone
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -93,11 +92,6 @@ fun ScopeScreen(module: String, onBack: () -> Unit) {
     }
 
     Page(ui.module?.label ?: module, onBack) {
-        if (ui.isPreview) {
-            item("ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
         item("summary") {
             LarasHeroSurface(
                 containerColor = LarasSurfaces.card,

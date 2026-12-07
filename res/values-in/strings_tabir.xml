@@ -25,7 +25,6 @@
 
     <string name="tabir_tab_home">Beranda</string>
     <string name="tabir_tab_apps">Aplikasi</string>
-    <string name="tabir_tab_rules">Aturan</string>
     <string name="tabir_tab_templates">Templat</string>
     <string name="tabir_tab_simulate">Simulasi</string>
 
@@ -60,7 +59,6 @@
 
     <string name="tabir_global_title">Aturan global bawaan</string>
     <string name="tabir_global_summary">Berlaku untuk aplikasi tanpa aturan khusus Blacklist atau Whitelist</string>
-    <string name="tabir_per_app_title">Aturan per-aplikasi (HMA)</string>
     <string name="tabir_per_app_add">Atur aplikasi</string>
     <string name="tabir_per_app_empty">Belum ada aturan khusus aplikasi. Ketuk aplikasi mana saja di tab Aplikasi.</string>
 
@@ -76,7 +74,6 @@
     <string name="tabir_mode_global">Global</string>
     <string name="tabir_mode_blacklist">Blacklist</string>
     <string name="tabir_mode_whitelist">Whitelist</string>
-    <string name="tabir_badge_default">Bawaan</string>
     <string name="tabir_badge_detector">Detektor</string>
     <string name="tabir_enable_per_app">Aktifkan perisai khusus aplikasi ini</string>
     <string name="tabir_enable_per_app_summary">Jika nonaktif, aplikasi mengikuti aturan global bawaan</string>
@@ -88,9 +85,6 @@
     <string name="tabir_observer_summary_whitelist">Whitelist • %1$d templat, %2$d diizinkan</string>
     <string name="tabir_observer_summary_global_active">Dilindungi cakupan global</string>
 
-    <string name="tabir_templates_new">Templat baru</string>
-    <string name="tabir_templates_new_whitelist">+ Whitelist</string>
-    <string name="tabir_templates_new_blacklist">+ Blacklist</string>
     <string name="tabir_templates_empty">Belum ada templat tersimpan. Buat templat Whitelist atau Blacklist agar bisa diterapkan ke banyak aplikasi.</string>
     <string name="tabir_template_name">Nama templat</string>
     <string name="tabir_template_summary_blacklist">Blacklist • %1$d target • %2$d aplikasi</string>
@@ -105,12 +99,9 @@
     <string name="tabir_custom_whitelist_apps">Aplikasi yang diizinkan terlihat</string>
     <string name="tabir_save">Simpan</string>
     <string name="tabir_delete">Hapus</string>
-    <string name="tabir_cancel">Batal</string>
     <string name="tabir_ok">Mengerti</string>
 
     <string name="tabir_action_force_stop">Hentikan paksa aplikasi tersembunyi</string>
-    <string name="tabir_action_export">Ekspor cadangan JSON</string>
-    <string name="tabir_action_import">Impor cadangan JSON</string>
     <string name="tabir_stopped_toast">Menghentikan paksa %1$d paket tersembunyi</string>
     <string name="tabir_export_done">Konfigurasi Tabir berhasil diekspor</string>
     <string name="tabir_import_ok">Konfigurasi Tabir berhasil diimpor</string>

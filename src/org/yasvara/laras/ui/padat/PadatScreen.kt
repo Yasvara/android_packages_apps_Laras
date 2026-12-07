@@ -112,7 +112,6 @@ import org.yasvara.laras.ui.components.LarasHeroBadge
 import org.yasvara.laras.ui.components.LarasHeroSurface
 import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSearchBar
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -313,11 +312,6 @@ fun PadatScreen(
                 return@Page
             }
 
-            if (ui.isPreview) {
-                item(key = "ui_preview") {
-                    UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-                }
-            }
 
             // 1. Hero summary card + opt-in Auto Tier-1 toggle (default OFF)
             item(key = "hero") {

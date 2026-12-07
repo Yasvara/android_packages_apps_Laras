@@ -8,7 +8,6 @@
     <string name="settings_entry_summary">Lock screen, notification shade, system tuning</string>
 
     <!-- Home -->
-    <string name="home_hint">Tap anything on the preview to change it</string>
     <string name="done">Done</string>
     <string name="home_search">Search Laras</string>
     <string name="home_system">System</string>
@@ -38,7 +37,6 @@
     <string name="icons_themed_with_pack">Apps your pack doesn\'t draw take your colours</string>
     <string name="surface_always_on">Always-on display</string>
     <string name="surface_always_on_summary">What stays on while the screen sleeps</string>
-    <string name="surface_preview_pending">Live preview arrives in a later build</string>
     <string name="status_bar_preview_unavailable">This build of the system can\'t show the status bar here yet</string>
     <string name="lock_view_notifications">With notifications</string>
     <string name="lock_view_clear">No notifications</string>
@@ -48,7 +46,6 @@
     <string name="element_status_bar_clock">Clock</string>
     <string name="element_status_bar_icons">Icons</string>
     <string name="element_status_bar_battery">Battery</string>
-    <string name="element_pending">Arrives in a later build</string>
     <string name="bar_part_action">Edit %1$s</string>
     <string name="element_clock">Clock</string>
     <string name="element_notifications">Notifications</string>
@@ -182,8 +179,6 @@
     <string name="icons_dots">Dots</string>
     <string name="icons_outline">Outline</string>
     <string name="icons_thin">Thin</string>
-    <string name="icons_suggest_thin">Your text is large. Thin icons stay light at this size.</string>
-    <string name="icons_use_thin">Use Thin</string>
     <string name="sim_signal">Signal</string>
     <string name="sim_wifi">Wi-Fi</string>
     <string name="sim_roaming">Roaming</string>
@@ -268,7 +263,6 @@
     <!-- Integrity: device profile -->
     <string name="integrity_pif_title">Device profile</string>
     <string name="integrity_pif_empty">No profile loaded</string>
-    <string name="pif_patch">Security patch %1$s</string>
     <string name="integrity_spoof_mode">Spoofing strength</string>
     <string name="integrity_mode_auto">Auto</string>
     <string name="integrity_mode_full">Full</string>
@@ -277,13 +271,11 @@
     <string name="mode_full_hint">Replaces the whole fingerprint. Can affect Widevine.</string>
     <string name="mode_model_hint">Changes only the model, keeping the real fingerprint.</string>
     <string name="integrity_pif_update">Update profile</string>
-    <string name="integrity_pif_import">Import pif.json</string>
     <string name="pif_custom_source">Custom source\u2026</string>
     <string name="pif_custom_url">Custom feed URL</string>
     <string name="pif_custom_url_hint">https only; pif.json or pif.prop. Tried first.</string>
     <string name="pif_custom_url_save">Save</string>
     <string name="pif_custom_url_https">Use an https:// address</string>
-    <string name="pif_reset_action">Use built-in profile</string>
     <string name="pif_updated">Updated to %1$s from %2$s</string>
     <string name="pif_up_to_date">Already up to date (%1$s)</string>
     <string name="pif_update_failed">Couldn\u2019t update the profile.</string>
@@ -300,7 +292,6 @@
     <string name="pif_canary_warning">Beta and canary prints only work for STRONG setups with a valid keybox. They cannot pass DEVICE alone.</string>
     <string name="pif_device">Pixel device</string>
     <string name="pif_device_none">Choose a Pixel device</string>
-    <string name="pif_devices_load">Load Pixel list</string>
     <string name="pif_devices_refresh">Refresh list</string>
     <string name="pif_devices_search">Search Pixel model or codename</string>
     <string name="pif_devices_empty">No matching Pixel devices</string>
@@ -337,7 +328,6 @@
 
     <!-- Integrity: keybox -->
     <string name="integrity_ts_title">Keybox</string>
-    <string name="integrity_ts_summary">Answers attestation for target apps with your own keybox</string>
     <string name="integrity_keybox_none">No keybox imported</string>
     <string name="keybox_own_hint">Bring your own keybox.xml. It must include its private key so leaves can be re-signed.</string>
     <string name="keybox_interim_custody">Interim storage: the whole file, private key included, lives in system settings until it moves into the system service. Re-import after major updates.</string>
@@ -386,7 +376,6 @@
     </plurals>
     <string name="targets_manage">Manage target apps</string>
     <string name="targets_search">Search apps</string>
-    <string name="targets_clear">Clear</string>
     <string name="targets_show_system">Show system apps</string>
     <string name="targets_select_all">Select all</string>
     <string name="targets_auto_select">Auto-select</string>
@@ -416,14 +405,11 @@
     <!-- Apps: per-app spoofing -->
     <string name="apps_photos_title">Google Photos</string>
     <string name="apps_photos_summary">Spoof Pixel XL for unlimited original-quality backup</string>
-    <string name="apps_photos_enable">Unlimited backup spoof</string>
     <string name="apps_snap_title">Snapchat</string>
     <string name="apps_snap_summary">Pixel spoof for full filters and HD capture</string>
-    <string name="apps_snap_enable">Pixel spoof</string>
     <string name="apps_perapp_title">Games &amp; media</string>
     <string name="apps_perapp_summary">Model-only profiles unlock HDR and high frame rates without touching Widevine</string>
     <string name="apps_perapp_package">App package</string>
-    <string name="apps_perapp_not_installed">Not installed</string>
     <string name="apps_perapp_profile">Device profile</string>
     <string name="apps_perapp_add">Add</string>
     <string name="apps_perapp_netflix">Add Netflix preset</string>
@@ -523,9 +509,7 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
 
     <!-- Kait: ROM-native module runtime -->
     <string name="kait_hero_title">Kait module runtime</string>
-    <string name="kait_hero_sub_ready">%1$d active of %2$d modules · %3$d processes hooked</string>
     <string name="kait_badge_active">RUST · ART</string>
-    <string name="kait_tab_info">Info</string>
     <string name="kait_tab_modules">Modules</string>
     <string name="kait_tab_repo">Repository</string>
     <string name="kait_bento_modules">Installed modules</string>
@@ -533,7 +517,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="kait_bento_processes">Hooked processes</string>
     <string name="kait_bento_processes_sub">%1$d live processes</string>
     <string name="kait_bento_repo">Module repository</string>
-    <string name="kait_bento_repo_sub">%1$d online · %2$d updates</string>
     <string name="kait_bento_repo_tap">Browse &amp; install modules</string>
     <string name="kait_pin_shortcut">Pin shortcut</string>
     <string name="kait_pin_shortcut_done">Pinned to home screen</string>
@@ -541,16 +524,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="kait_pin_unsupported">Launcher does not support pinned shortcuts</string>
     <string name="kait_drawer_icon">App drawer</string>
     <string name="kait_drawer_icon_sub">Show Kait launcher icon</string>
-    <string name="kait_active_modules_section">Active modules</string>
-    <string name="kait_arch_section">Runtime architecture</string>
     <string name="kait_arch_engine">Native core</string>
     <string name="kait_arch_engine_val">libyasvara_kait.so · Rust 1.93 + ROM-ART</string>
-    <string name="kait_arch_trampoline">Dispatch seam</string>
-    <string name="kait_arch_trampoline_val">art_quick_kait_trampoline · zero-memfd</string>
-    <string name="kait_arch_api">API compatibility</string>
-    <string name="kait_arch_api_val">libxposed API 102 · Legacy 93 · XResources</string>
-    <string name="kait_arch_stealth">Isolation</string>
-    <string name="kait_arch_stealth_val">Scoped processes only · Tabir-aligned</string>
     <string name="kait_search_modules">Search installed modules…</string>
     <string name="kait_search_repo">Search 800+ modules in Xposed Repository…</string>
     <string name="kait_filter_all">All %1$d</string>
@@ -593,7 +568,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="kait_restart_note">Apps restart when a module or its scope changes, so they load the new setup.</string>
     <string name="kait_problem">Cannot load: %1$s</string>
     <string name="kait_off">Off</string>
-    <string name="kait_no_scope">On, but no target apps selected yet</string>
     <plurals name="kait_scope_count">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>
@@ -615,7 +589,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="updates_title">App updates</string>
     <string name="updates_entry_summary">Pause, delay or review store updates per app</string>
     <string name="updates_search">Search apps</string>
-    <string name="updates_clear">Clear search</string>
     <string name="updates_summary_title">Update control</string>
     <string name="updates_summary_counts">%1$d paused · %2$d delayed · %3$d ask first</string>
     <string name="updates_unavailable">This build has no update policy service yet. Flash a newer Yasvara build.</string>
@@ -702,27 +675,16 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="akar_status_unavailable">Not available in this build</string>
     <string name="akar_status_frozen">Frozen: every request is refused</string>
     <string name="akar_status_off">Off: no app can get root</string>
-    <string name="akar_status_ready">On: enrolled apps can use su</string>
-    <string name="akar_status_starting">On, starting up…</string>
-    <string name="akar_enable">Allow root</string>
-    <string name="akar_enable_summary">Starts the root daemon. It stays idle until an enrolled app asks.</string>
     <string name="akar_freeze">Root freeze</string>
-    <string name="akar_freeze_summary">Refuse every request now, without changing who is enrolled</string>
     <string name="akar_unavailable">This build has no root service.</string>
     <string name="akar_no_daemon">This build does not include the root daemon.</string>
     <string name="akar_error">That change was refused. Unlock the device and try again.</string>
     <string name="akar_apps">Apps</string>
-    <string name="akar_add_termux">Add Termux</string>
-    <string name="akar_no_apps">No app is enrolled. Apps cannot ask for root; you choose them here.</string>
-    <string name="akar_add_app">Add an app</string>
     <string name="akar_denied">Tried to use root</string>
     <string name="akar_denied_clear">Clear</string>
     <string name="akar_denied_row">Refused %1$d times, last %2$s</string>
     <string name="akar_review">Review</string>
     <string name="akar_adb_title">adb shell</string>
-    <string name="akar_adb_summary">Lets <b>su</b> work from <b>adb shell</b>. Off by default; it is root for whoever holds an authorised computer.</string>
-    <string name="akar_adb_switch">Root over adb for one hour</string>
-    <string name="akar_behaviour">Behaviour</string>
     <string name="akar_notify_denied">Notify when an app is refused</string>
     <string name="akar_notify_denied_summary">One quiet notice per app. It never has an Allow button.</string>
     <string name="akar_log_full">Log full commands</string>
@@ -736,7 +698,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="akar_revoke_all">Revoke all</string>
     <string name="akar_revoke_all_body">Every app loses root now. They can be enrolled again.</string>
     <string name="akar_revoke_all_confirm">Revoke all</string>
-    <string name="akar_activity">Activity</string>
     <string name="akar_no_activity">Nothing yet.</string>
     <string name="akar_credential_title">Confirm it is you</string>
     <string name="akar_credential_body">Root access is handed out only with your screen lock.</string>
@@ -757,7 +718,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="akar_last_used">last used %1$s</string>
     <string name="akar_never_used">not used yet</string>
     <string name="akar_global_ns">Global mount namespace</string>
-    <string name="akar_global_ns_summary">On: the shell sees the real filesystem, including other apps\' data, and mounts are visible to every app. Off: only what the app itself sees.</string>
     <string name="akar_before_unlock">Allow before first unlock</string>
     <string name="akar_before_unlock_summary">For boot scripts. Without it requests wait until the device is unlocked once.</string>
     <string name="akar_allow">Allow</string>
@@ -787,8 +747,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="akar_bento_denied_count">%1$d denied</string>
     <string name="akar_bento_enrolled_count">%1$d active</string>
     <string name="akar_bento_no_enrolled">Tap to configure</string>
-    <string name="akar_bento_adb_tap">Tap to configure</string>
-    <string name="akar_bento_adb_off">OFF</string>
     <string name="akar_bento_selinux">SELinux</string>
     <string name="akar_bento_selinux_state">Enforcing</string>
     <string name="akar_bento_selinux_sub">Clean shell→su</string>
@@ -828,7 +786,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="akar_app_activity">Recent activity</string>
     <string name="akar_revoke_confirm_title">Revoke root access?</string>
     <string name="akar_revoke_confirm_body">%1$s will lose root access immediately.</string>
-    <string name="akar_shortcut_section">Shortcut &amp; launcher</string>
     <string name="akar_pin_shortcut">Pin shortcut</string>
     <string name="akar_pin_shortcut_done">Pinned to home screen</string>
     <string name="akar_pin_shortcut_hint">To home screen</string>
@@ -848,7 +805,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="akar_log_exec">Exec</string>
     <string name="akar_log_denied">Denied</string>
     <string name="akar_log_policy">Policy</string>
-    <string name="akar_log_detail_title">Log details</string>
     <string name="akar_copy">Copy</string>
     <string name="akar_copied">Copied to clipboard</string>
     <string name="akar_open_app">Open app</string>
@@ -889,7 +845,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="pref_camera_provider_sleep_summary">Stops the camera service 15 seconds after the camera and flashlight are unused, freeing about 170 MB. The next open waits a few seconds.</string>
     <string name="lelap_apps_title">Sleeping &amp; autostart</string>
     <string name="lelap_apps_entry_summary">Control app sleep, boot autostart, cross-app wakes and push</string>
-    <string name="lelap_apps_intro">An app switched on here runs only while it is on screen or in Recents. Swipe it away and it stays asleep until you open it.</string>
     <string name="lelap_app_normal">Runs normally</string>
     <string name="lelap_app_suggested">Notifications are off, so it has little reason to run in the background</string>
     <string name="lelap_app_strict">Only while open or in Recents</string>
@@ -899,7 +854,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lelap_tab_apps">Apps</string>
     <string name="lelap_tab_activity">Activity</string>
     <string name="lelap_stat_on">Sleep on</string>
-    <string name="lelap_stat_asleep">Asleep now</string>
     <string name="lelap_stat_noboot">No autostart</string>
     <string name="lelap_stat_blocked">Blocked</string>
     <string name="lelap_filter_all">All</string>
@@ -1034,19 +988,16 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <!-- Saring: ads, trackers, scam names and pop-ups refused by the platform -->
     <string name="saring_title">Saring</string>
     <string name="saring_entry_summary">Ads, trackers, scam sites and pop-ups blocked for every app</string>
-    <string name="saring_intro">Names of ad, tracker, scam and gambling servers are refused before any app can reach them. No VPN, no certificate, nothing leaves the phone.</string>
     <string name="saring_unavailable">Filtering is not available on this build.</string>
     <string name="saring_tab_overview">Overview</string>
     <string name="saring_tab_lists">Lists</string>
     <string name="saring_tab_apps">Apps</string>
     <string name="saring_tab_activity">Activity</string>
     <string name="saring_stat_refused">Blocked</string>
-    <string name="saring_stat_checked">Lookups</string>
     <string name="saring_stat_names">Names</string>
     <string name="saring_names_title">Block for every app</string>
     <string name="saring_names_summary">Apps, games and every browser. A blocked server gets no answer, so nothing is downloaded or sent to it.</string>
     <string name="saring_pause">Pause for 5 minutes</string>
-    <string name="saring_pause_summary">When a page or an app needs something that is blocked</string>
     <string name="saring_resume">Resume now</string>
     <string name="saring_paused_until">Paused until %1$s</string>
     <string name="saring_update">Update lists now</string>
@@ -1155,7 +1106,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="padat_hero_breakdown">%1$s on disk of %2$s logical · %3$d apps</string>
     <string name="padat_auto_tier1_title">Auto-compress new apps</string>
     <string name="padat_auto_tier1_summary">Off by default — pick apps manually below, or enable to auto-compress new installs</string>
-    <string name="padat_job_running">Working on %1$s…</string>
     <string name="padat_job_paused">Paused on %1$s</string>
     <string name="padat_job_scanning">Scanning files…</string>
     <string name="padat_calculating_size">Calculating size…</string>
@@ -1168,8 +1118,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="padat_job_thermal_label">Thermal ≥ 42°C</string>
     <string name="padat_job_preparing">Preparing parallel workers…</string>
     <string name="padat_job_jump_hint">Tap to jump to app</string>
-    <string name="padat_job_busy_other">Wait for %1$s to finish or cancel it first</string>
-    <string name="padat_job_hint">Runs on 6 parallel cores · auto-pauses during games or heat</string>
     <string name="padat_search_hint">Search apps &amp; games</string>
     <string name="padat_filter_all">All</string>
     <string name="padat_filter_compressed">Compressed</string>
@@ -1258,7 +1206,6 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="surface_charging_summary">Powered-off charger screen themes &amp; animations</string>
     <string name="surface_sounds">System Sounds</string>
     <string name="surface_sounds_summary">Wake, sleep &amp; charging audio effects</string>
-    <string name="studio_open_full">Open Full Studio</string>
     <string name="tile_disk_io">Disk I/O</string>
     <string name="tile_power_watt">Power &amp; Temp</string>
     <string name="tile_fps_temp">FPS &amp; Thermal</string>
@@ -1266,31 +1213,7 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="tile_caffeine">Caffeine</string>
 
     <!-- Laras Home Launcher & Launcher Studio -->
-    <string name="launcher_title">Laras Launcher</string>
-    <string name="launcher_studio_title">Laras Launcher</string>
-    <string name="launcher_studio_subtitle">Built-in Material You home launcher with live grid, dock, search bar, and app drawer tuning.</string>
-    <string name="launcher_studio_chip">Launcher Studio</string>
-    <string name="launcher_open_now">Open Launcher</string>
-    <string name="launcher_set_default">Set as default launcher</string>
-    <string name="launcher_set_default_short">Set Default</string>
-    <string name="launcher_all_apps">All apps</string>
-    <string name="launcher_open_drawer">Open app drawer</string>
-    <string name="launcher_search_hint">Search apps…</string>
-    <string name="launcher_suggestions">Suggested</string>
-    <string name="launcher_pin_home">Pin to Home</string>
-    <string name="launcher_unpin_home">Remove from Home</string>
-    <string name="launcher_pin_dock">Pin to Dock</string>
-    <string name="launcher_menu_theme">Laras Settings &amp; Theme</string>
-    <string name="launcher_preview_home">Home</string>
-    <string name="launcher_preview_drawer">Drawer</string>
-    <string name="launcher_section_grid">Desktop Grid &amp; Icons</string>
-    <string name="launcher_section_dock">Dock &amp; Search Bar</string>
-    <string name="launcher_section_drawer">App Drawer</string>
-    <string name="launcher_section_gestures">Folders, Badges &amp; Gestures</string>
-    <string name="launcher_home_card_summary">Home screen grid, dock, app drawer &amp; built-in launcher</string>
     <string name="ui_preview_label">UI Preview</string>
-    <string name="ui_preview_banner">UI Preview · Sample data (ROM service unavailable)</string>
-    <string name="ui_preview_enable">Preview UI</string>
     <string name="ui_preview_disable">Turn off</string>
     <string name="lab_ui_preview">UI Preview mode</string>
     <string name="lab_ui_preview_summary">Show interactive sample data on screens when Yasvara ROM services are unavailable</string>

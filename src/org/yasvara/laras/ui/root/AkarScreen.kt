@@ -117,7 +117,6 @@ import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.LarasSplitSwitchRow
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.Tone
@@ -749,9 +748,6 @@ private fun InfoTab(
                     onReset = { gate { viewModel.clearSafeMode() } },
                 )
             }
-        }
-        if (ui.isPreview) {
-            item("ui_preview") { UiPreviewBanner() }
         }
         item("hero") {
             LarasHeroSurface(

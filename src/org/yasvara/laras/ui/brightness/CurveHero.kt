@@ -269,6 +269,12 @@ internal fun CurveHero(
                     )
                 }
 
+            val dash = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
+            val zoneLayouts = remember(zoneLabels, labelStyle) {
+                zoneLabels.map { (l, text) -> l to measurer.measure(text, labelStyle) }
+            }
+            val curvePath = remember { Path() }
+
             Canvas(
                 Modifier.fillMaxWidth().height(if (editing) 260.dp else 200.dp).padding(top = 12.dp)
                     .then(gestures),
@@ -278,7 +284,6 @@ internal fun CurveHero(
                 val h = size.height - labelH
                 fun x(l: Float) = luxPos(l) * w
                 fun y(n: Float) = h - nitsPos(n, min, max) * h
-                val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
 
                 s.ceilingNits?.let { ceil ->
                     drawRect(c.primary.copy(alpha = 0.08f), Offset.Zero, Size(w, y(ceil)))
@@ -290,27 +295,29 @@ internal fun CurveHero(
                     drawLine(c.primary.copy(alpha = 0.5f), Offset(0f, y(floor)), Offset(w, y(floor)),
                         1.5.dp.toPx(), pathEffect = dash)
                 }
-                for ((l, _) in zoneLabels) {
+                for ((l, _) in zoneLayouts) {
                     drawLine(c.outlineVariant.copy(alpha = 0.6f), Offset(x(l), 0f), Offset(x(l), h), 1.dp.toPx())
                 }
 
                 val shown = if (editing) BrightnessCurve(points.first, points.second) else curve
                 val samples = 96
-                fun path(of: BrightnessCurve, limit: Boolean) = Path().apply {
+                fun fillPath(of: BrightnessCurve, limit: Boolean): Path {
+                    curvePath.reset()
                     for (i in 0..samples) {
                         val p = i / samples.toFloat()
                         val n = of.nitsAt(luxAtPos(p)).let { if (limit) limited(it, s) else it }
-                        if (i == 0) moveTo(p * w, y(n)) else lineTo(p * w, y(n))
+                        if (i == 0) curvePath.moveTo(p * w, y(n)) else curvePath.lineTo(p * w, y(n))
                     }
+                    return curvePath
                 }
                 val thin = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash)
                 if (editing && edited && defaultCurve != null) {
-                    drawPath(path(defaultCurve, false), c.outline, style = thin)
+                    drawPath(fillPath(defaultCurve, false), c.outline, style = thin)
                 }
                 if (!editing && (s.floorNits != null || s.ceilingNits != null)) {
-                    drawPath(path(shown, false), c.outlineVariant, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(fillPath(shown, false), c.outlineVariant, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
                 }
-                drawPath(path(shown, !editing), c.primary,
+                drawPath(fillPath(shown, !editing), c.primary,
                     style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
                 if (editing) {
@@ -327,8 +334,7 @@ internal fun CurveHero(
                     drawCircle(c.primary, 6.dp.toPx(), center)
                 }
 
-                for ((l, text) in zoneLabels) {
-                    val layout = measurer.measure(text, labelStyle)
+                for ((l, layout) in zoneLayouts) {
                     val left = (x(l) - layout.size.width / 2f).coerceIn(0f, w - layout.size.width)
                     drawText(layout, topLeft = Offset(left, h + 4.dp.toPx()))
                 }

@@ -84,7 +84,6 @@ import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.LarasSurfaces
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.screens.Page
 
@@ -142,11 +141,6 @@ fun PasangScreen(
             }
         },
     ) {
-        if (state.isPreview) {
-            item(key = "ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
 
         // 1. Hero System & Slot Status Card
         item(key = "hero") {

@@ -134,7 +134,6 @@ import org.yasvara.laras.ui.components.LarasUiPreview
 import org.yasvara.laras.ui.components.StatusLine
 import org.yasvara.laras.ui.components.SwitchRow
 import org.yasvara.laras.ui.components.Tone
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.components.previewNadaImpulses
@@ -308,11 +307,6 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
         if ((nada == null && !isPreview) || s == null) {
             item { Text(stringResource(R.string.nada_unavailable), Modifier.padding(20.dp)) }
             return@Page
-        }
-        if (isPreview) {
-            item(key = "ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
         }
         val master = (values["on"]?.toFloatOrNull() ?: 0f) != 0f
         item(key = "master") {

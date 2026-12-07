@@ -59,7 +59,6 @@ import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasUiPreview
 import org.yasvara.laras.ui.components.SwitchRow
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -148,11 +147,6 @@ fun SoundAppsScreen(onBack: () -> Unit) {
             }
         },
     ) {
-        if (isPreview) {
-            item(key = "ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
         item(key = "intro") {
             Text(
                 stringResource(R.string.swara_intro),

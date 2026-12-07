@@ -56,7 +56,6 @@ import org.yasvara.laras.ui.components.ChoiceButtons
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.SwitchRow
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.screens.Page
 
@@ -101,11 +100,6 @@ fun BrightnessScreen(onBack: () -> Unit, viewModel: BrightnessViewModel = viewMo
         },
     ) {
         if (!ui.loaded) return@Page
-        if (ui.isPreviewCurve) {
-            item(key = "ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
         val curve = ui.curve
         if (curve != null) {
             item(key = "hero") {

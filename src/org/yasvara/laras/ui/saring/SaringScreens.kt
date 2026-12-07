@@ -88,7 +88,6 @@ import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.LarasTabBar
 import org.yasvara.laras.ui.components.StatFigure
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.lelap.LelapViewModel
@@ -223,11 +222,6 @@ fun SaringScreen(
             return@Page
         }
 
-        if (ui.isPreview) {
-            item(key = "ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
 
         when (tab) {
             SaringTab.OVERVIEW -> {

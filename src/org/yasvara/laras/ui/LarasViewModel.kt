@@ -34,10 +34,7 @@ class LarasViewModel(app: Application) : AndroidViewModel(app), PrefEditor {
     val themes = ThemeApplier(themeCommitter, ThemeTransitionClient(app))
 
     fun canUndoTheme(): Boolean = themeCommitter.canUndo()
-    private val _prefs = MutableStateFlow(
-        runCatching { repository.snapshot(Catalog.observed) }
-            .getOrElse { PrefSnapshot(emptyMap()) },
-    )
+    private val _prefs = MutableStateFlow(PrefSnapshot(emptyMap()))
 
     /** Current values of every catalogued setting, including changes made outside Laras. */
     val prefs: StateFlow<PrefSnapshot> = _prefs.asStateFlow()

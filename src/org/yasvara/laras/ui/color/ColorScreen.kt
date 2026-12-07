@@ -435,11 +435,19 @@ private val CardMorph by lazy {
 private class MorphShape(private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val cubics = CardMorph.asCubics(progress)
+        val w = size.width
+        val h = size.height
         val path = Path().apply {
-            moveTo(cubics.first().anchor0X, cubics.first().anchor0Y)
-            for (c in cubics) cubicTo(c.control0X, c.control0Y, c.control1X, c.control1Y, c.anchor1X, c.anchor1Y)
+            val first = cubics.first()
+            moveTo(first.anchor0X * w, first.anchor0Y * h)
+            for (c in cubics) {
+                cubicTo(
+                    c.control0X * w, c.control0Y * h,
+                    c.control1X * w, c.control1Y * h,
+                    c.anchor1X * w, c.anchor1Y * h,
+                )
+            }
             close()
-            transform(Matrix().apply { scale(size.width, size.height) })
         }
         return Outline.Generic(path)
     }

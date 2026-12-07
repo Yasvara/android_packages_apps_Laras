@@ -8,9 +8,7 @@
     <string name="akar_entry_summary">Akses root dan modul Xposed (Kait) bawaan ROM</string>
     <string name="group_modules_summary">Modul Xposed bawaan ROM dengan Rust &amp; ART</string>
     <string name="kait_hero_title">Runtime modul Kait</string>
-    <string name="kait_hero_sub_ready">%1$d aktif dari %2$d modul · %3$d proses dikaitkan</string>
     <string name="kait_badge_active">RUST · ART</string>
-    <string name="kait_tab_info">Info</string>
     <string name="kait_tab_modules">Modul</string>
     <string name="kait_tab_repo">Repositori</string>
     <string name="kait_bento_modules">Modul terpasang</string>
@@ -18,7 +16,6 @@
     <string name="kait_bento_processes">Proses dikaitkan</string>
     <string name="kait_bento_processes_sub">%1$d proses berjalan</string>
     <string name="kait_bento_repo">Repositori modul</string>
-    <string name="kait_bento_repo_sub">%1$d katalog · %2$d update</string>
     <string name="kait_bento_repo_tap">Jelajahi &amp; unduh modul</string>
     <string name="kait_pin_shortcut">Sematkan pintasan</string>
     <string name="kait_pin_shortcut_done">Terpasang di layar utama</string>
@@ -26,16 +23,8 @@
     <string name="kait_pin_unsupported">Peluncur tidak mendukung pintasan disematkan</string>
     <string name="kait_drawer_icon">Laci aplikasi</string>
     <string name="kait_drawer_icon_sub">Tampilkan ikon Kait di peluncur</string>
-    <string name="kait_active_modules_section">Modul aktif</string>
-    <string name="kait_arch_section">Arsitektur runtime</string>
     <string name="kait_arch_engine">Inti native</string>
     <string name="kait_arch_engine_val">libyasvara_kait.so · Rust 1.93 + ROM-ART</string>
-    <string name="kait_arch_trampoline">Jalur hook ART</string>
-    <string name="kait_arch_trampoline_val">art_quick_kait_trampoline · tanpa memfd</string>
-    <string name="kait_arch_api">Kompatibilitas API</string>
-    <string name="kait_arch_api_val">libxposed API 102 · Legacy 93 · XResources</string>
-    <string name="kait_arch_stealth">Isolasi proses</string>
-    <string name="kait_arch_stealth_val">Hanya aplikasi terpilih · Selaras Tabir</string>
     <string name="kait_search_modules">Cari modul terpasang…</string>
     <string name="kait_search_repo">Cari 800+ modul di Repositori Xposed…</string>
     <string name="kait_filter_all">Semua %1$d</string>
@@ -78,7 +67,6 @@
     <string name="kait_restart_note">Aplikasi dimulai ulang otomatis saat modul atau daftar kaitannya diubah.</string>
     <string name="kait_problem">Tidak dapat dimuat: %1$s</string>
     <string name="kait_off">Nonaktif</string>
-    <string name="kait_no_scope">Aktif, belum ada aplikasi yang dikaitkan</string>
     <plurals name="kait_scope_count">
         <item quantity="one">%1$d aplikasi</item>
         <item quantity="other">%1$d aplikasi</item>

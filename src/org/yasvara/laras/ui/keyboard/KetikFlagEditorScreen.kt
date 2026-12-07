@@ -57,7 +57,6 @@ import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.Tone
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.screens.Page
 
@@ -156,11 +155,6 @@ fun KetikFlagEditorScreen(
             }
         },
     ) {
-        if (ui.isPreview) {
-            item(key = "ui_preview") {
-                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
-            }
-        }
         when {
             ui.loading -> item(key = "loading") {
                 Row(

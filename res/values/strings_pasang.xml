@@ -6,9 +6,6 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="pasang_title">System update</string>
     <string name="pasang_entry_summary">Live in-OS CoW OTA with zero-merge flashing</string>
-    <string name="pasang_hero_subtitle">Live CoW OTA · 0s post-boot merge</string>
-    <string name="pasang_current_build">Current build</string>
-    <string name="pasang_active_slot">Active slot</string>
     <string name="pasang_slot_label">Slot <xliff:g id="slot" example="B">%1$s</xliff:g></string>
     <string name="pasang_super_space">Super partition space</string>
     <string name="pasang_super_free"><xliff:g id="free" example="5.9 GB">%1$s</xliff:g> free of <xliff:g id="total" example="11.0 GB">%2$s</xliff:g></string>
@@ -25,7 +22,6 @@
     <string name="pasang_local_card_title">Local OTA package</string>
     <string name="pasang_pick_zip">Choose OTA ZIP</string>
     <string name="pasang_pick_zip_summary">Flash a Yasvara OTA ZIP or payload.bin directly while using Android</string>
-    <string name="pasang_selected_file">Selected package</string>
     <string name="pasang_analyze_action">Analyze plan</string>
     <string name="pasang_install_action">Install now</string>
     <string name="pasang_cancel_action">Cancel</string>

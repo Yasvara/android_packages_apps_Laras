@@ -10,12 +10,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.database.ContentObserver
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -91,20 +91,64 @@ class SettingsRepository(
 
     /** Emits a fresh snapshot now and after any of [prefs] changes, from any writer. */
     fun observe(prefs: Collection<Pref<*>>): Flow<PrefSnapshot> = callbackFlow {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        val byUri = prefs.groupBy(::uriFor)
+        val pendingFull = java.util.concurrent.atomic.AtomicBoolean(false)
+        val dirtyUris = ConcurrentHashMap.newKeySet<Uri>()
+        val signal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+        val observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) {
-                trySend(snapshot(prefs))
+                pendingFull.set(true)
+                signal.trySend(Unit)
+            }
+
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                if (uri != null && uri in byUri) {
+                    dirtyUris.add(uri)
+                } else {
+                    pendingFull.set(true)
+                }
+                signal.trySend(Unit)
             }
         }
-        prefs.map(::uriFor).distinct().forEach { uri ->
+        byUri.keys.forEach { uri ->
             runCatching { resolver.registerContentObserver(uri, false, observer) }
         }
         val localJob = launch {
-            localChanges.collect { trySend(snapshot(prefs)) }
+            localChanges.collect {
+                pendingFull.set(true)
+                signal.trySend(Unit)
+            }
         }
-        send(snapshot(prefs))
+        val current = HashMap<Pref<*>, Any?>(prefs.size)
+        for (p in prefs) current[p] = read(p)
+        send(PrefSnapshot(HashMap(current)))
+
+        val workerJob = launch(Dispatchers.IO) {
+            for (unit in signal) {
+                if (pendingFull.getAndSet(false)) {
+                    dirtyUris.clear()
+                    for (p in prefs) current[p] = read(p)
+                } else {
+                    val uris = ArrayList<Uri>()
+                    val it = dirtyUris.iterator()
+                    while (it.hasNext()) {
+                        val u = it.next()
+                        it.remove()
+                        uris.add(u)
+                    }
+                    if (uris.isEmpty()) continue
+                    for (u in uris) {
+                        byUri[u]?.forEach { p -> current[p] = read(p) }
+                    }
+                }
+                send(PrefSnapshot(HashMap(current)))
+            }
+        }
         awaitClose {
             localJob.cancel()
+            workerJob.cancel()
+            signal.close()
             runCatching { resolver.unregisterContentObserver(observer) }
         }
     }.conflate().flowOn(Dispatchers.IO)

@@ -171,13 +171,6 @@ object LarasUiPreview {
 }
 
 /**
- * Kept as a zero-height no-op so screens never suffer mockup layout shift.
- * The active preview watermark & floating pill are rendered globally by [UiPreviewOverlay].
- */
-@Composable
-fun UiPreviewBanner(modifier: Modifier = Modifier) = Unit
-
-/**
  * Debug-only, zero-layout-shift floating watermark + draggable pill rendered over the app root
  * whenever UI Preview Mode is active. Never shifts screen layouts or obstructs mockup spacing.
  */

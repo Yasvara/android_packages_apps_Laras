@@ -89,7 +89,6 @@ import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.Tone
-import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 
@@ -195,11 +194,6 @@ fun KaitModulesTab(
                 )
             }
 
-            if (ui.isPreview) {
-                item(key = "ui_preview") {
-                    UiPreviewBanner()
-                }
-            }
 
             when {
                 ui.loading -> item(key = "loading") {
