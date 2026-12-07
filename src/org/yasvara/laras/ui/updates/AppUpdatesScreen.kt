@@ -71,14 +71,15 @@ import org.yasvara.laras.data.updates.UpdateNotifier
 import org.yasvara.laras.data.updates.UpdatePolicy
 import org.yasvara.laras.data.updates.VaultEntry
 import org.yasvara.laras.ui.components.AppIcon
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -100,6 +101,9 @@ fun AppUpdatesScreen(
     LaunchedEffect(focus) { focus?.let(viewModel::open) }
 
     Page(stringResource(R.string.updates_title), onBack) {
+        if (ui.isPreview) {
+            item("ui_preview") { UiPreviewBanner(Modifier.padding(bottom = 8.dp)) }
+        }
         item("summary") { SummaryCard(ui) }
         larasStickyControls(key = "updates_sticky_controls") {
             LarasSearchBar(
@@ -136,7 +140,9 @@ fun AppUpdatesScreen(
                     CircularProgressIndicator()
                 }
             }
-            !ui.available -> item("unavailable") { LarasEmptyState(title = stringResource(R.string.updates_unavailable)) }
+            !ui.available -> item("unavailable") {
+                LarasEmptyState(title = stringResource(R.string.updates_unavailable))
+            }
             visible.isEmpty() -> item("empty") { LarasEmptyState(title = stringResource(R.string.updates_empty)) }
         }
         items(visible.size, key = { visible[it].packageName }) { i ->
@@ -155,49 +161,44 @@ fun AppUpdatesScreen(
 
 @Composable
 private fun SummaryCard(ui: AppUpdatesUi) {
-    Surface(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        shape = LarasShapes.Hero,
-        color = LarasSurfaces.card,
+    LarasHeroSurface(
+        containerColor = LarasSurfaces.card,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(bottom = 8.dp),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            LarasHeroBackdrop(
-                kind = HeroBackdropKind.UPDATES_SYSTEM,
-                modifier = Modifier.matchParentSize(),
-                color = MaterialTheme.colorScheme.primary,
-                alpha = 0.16f,
+        Row(
+            Modifier.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            LarasHeroBadge(
+                kind = LarasMarkKind.UPDATES,
+                size = 44.dp,
+                iconSize = 24.dp,
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                contentColor = MaterialTheme.colorScheme.primary,
             )
-            Row(
-                Modifier.padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                LarasMascotIcon(
-                    modifier = Modifier.size(36.dp),
-                    color = MaterialTheme.colorScheme.primary,
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.updates_summary_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(
+                        R.string.updates_summary_counts,
+                        ui.count(UpdatePolicy.NEVER),
+                        ui.count(UpdatePolicy.DELAY),
+                        ui.count(UpdatePolicy.ASK),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Column {
-                    Text(stringResource(R.string.updates_summary_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (ui.vaultBytes > 0) {
                     Text(
                         stringResource(
-                            R.string.updates_summary_counts,
-                            ui.count(UpdatePolicy.NEVER),
-                            ui.count(UpdatePolicy.DELAY),
-                            ui.count(UpdatePolicy.ASK),
+                            R.string.updates_vault_size,
+                            Formatter.formatShortFileSize(LocalContext.current, ui.vaultBytes),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (ui.vaultBytes > 0) {
-                        Text(
-                            stringResource(
-                                R.string.updates_vault_size,
-                                Formatter.formatShortFileSize(LocalContext.current, ui.vaultBytes),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }

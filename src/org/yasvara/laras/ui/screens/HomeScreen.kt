@@ -200,7 +200,9 @@ fun HomeScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.navigate_up))
                     }
                 },
-                actions = { ChangedAction(changed) { onOpen(Route.Changed) } },
+                actions = {
+                    ChangedAction(changed) { onOpen(Route.Changed) }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = LarasSurfaces.pageCanvas,
                     scrolledContainerColor = LarasSurfaces.pageCanvas,
@@ -251,6 +253,7 @@ fun HomeScreen(
                         rows[row].forEachIndexed { column, group ->
                             GroupCard(group, row * 2 + column, facts, prefs, Modifier.weight(1f)) {
                                 when (group) {
+                                    SystemGroup.UPDATES -> onOpen(Route.Pasang)
                                     SystemGroup.PENTAS -> openPentas(context)
                                     else -> onOpen(Route.Group(group))
                                 }
@@ -298,10 +301,11 @@ private fun openPentas(context: Context) {
 }
 
 private val SystemGroup.wide: Boolean
-    get() = this == SystemGroup.STYLE || this == SystemGroup.GESTURES
+    get() = this == SystemGroup.UPDATES || this == SystemGroup.STYLE || this == SystemGroup.GESTURES
 
 private val SystemGroup.cardHeight: Dp
     get() = when (this) {
+        SystemGroup.UPDATES -> 120.dp
         SystemGroup.STYLE -> 196.dp
         SystemGroup.GESTURES -> 128.dp
         else -> 164.dp
@@ -354,9 +358,10 @@ private fun GroupCard(
     ) {
         Box(Modifier.fillMaxWidth().height(group.cardHeight)) {
             GroupArt(group, facts, prefs, tone) { play.value }
+            val endPad = if (group == SystemGroup.UPDATES) 108.dp else 16.dp
             Column(
                 Modifier.align(Alignment.BottomStart)
-                    .padding(start = group.labelStart, end = 16.dp, bottom = 16.dp),
+                    .padding(start = group.labelStart, end = endPad, bottom = 16.dp),
             ) {
                 if (group == SystemGroup.PENTAS) {
                     Text("${facts.pentasGames}", style = MaterialTheme.typography.headlineMedium, color = tone.content)
@@ -369,7 +374,12 @@ private fun GroupCard(
                         color = tone.content,
                     )
                 }
-                Text(stringResource(group.title), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(
+                    stringResource(group.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     group.status(facts, prefs),
                     style = MaterialTheme.typography.bodySmall,

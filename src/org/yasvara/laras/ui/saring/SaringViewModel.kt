@@ -22,6 +22,8 @@ import org.yasvara.laras.data.saring.SaringApp
 import org.yasvara.laras.data.saring.SaringRepository
 import org.yasvara.laras.data.saring.SaringStats
 import org.yasvara.laras.data.saring.SaringUpdateJob
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewSaringUi
 
 enum class Notice { UPDATED, UPDATE_FAILED, BAD_NAME }
 
@@ -45,6 +47,7 @@ data class SaringUi(
     /** Lists are being downloaded or compiled. */
     val busy: Boolean = false,
     val notice: Notice? = null,
+    val isPreview: Boolean = false,
 )
 
 class SaringViewModel(app: Application) : AndroidViewModel(app) {
@@ -53,16 +56,24 @@ class SaringViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<SaringUi> = _state.asStateFlow()
 
     init {
-        reload()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { reload() }
+        }
     }
 
     fun reload() = run { null }
 
-    fun setNames(on: Boolean) = run {
-        repository.setLayer(SaringRepository.NAMES, on)
-        SaringUpdateJob.schedule(getApplication(), on)
-        // The first switch-on has no table yet.
-        if (on && repository.stats().names == 0L) rebuild(download = true) else null
+    fun setNames(on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(names = on) }
+            return
+        }
+        run {
+            repository.setLayer(SaringRepository.NAMES, on)
+            SaringUpdateJob.schedule(getApplication(), on)
+            // The first switch-on has no table yet.
+            if (on && repository.stats().names == 0L) rebuild(download = true) else null
+        }
     }
 
     fun setBrowser(on: Boolean) = run {
@@ -95,9 +106,16 @@ class SaringViewModel(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    fun pause(seconds: Int) = run {
-        repository.pause(seconds)
-        null
+    fun pause(seconds: Int) {
+        if (_state.value.isPreview) {
+            val until = if (seconds > 0) System.currentTimeMillis() + seconds * 1000L else 0L
+            _state.update { it.copy(stats = it.stats.copy(pausedUntil = until)) }
+            return
+        }
+        run {
+            repository.pause(seconds)
+            null
+        }
     }
 
     fun update() = run { rebuild(download = true) }
@@ -146,11 +164,23 @@ class SaringViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun run(block: () -> Notice?) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (!repository.available) {
+                if (LarasUiPreview.isActive(getApplication())) {
+                    val cur = _state.value
+                    _state.value = previewSaringUi(
+                        names = if (cur.isPreview) cur.names else true,
+                        pausedUntil = if (cur.isPreview) cur.stats.pausedUntil else 0L,
+                    ).copy(isPreview = true)
+                } else {
+                    _state.value = SaringUi(available = false, loading = false)
+                }
+                return@launch
+            }
             val notice = block()
             val log = repository.log()
             _state.update {
                 SaringUi(
-                    available = repository.available,
+                    available = true,
                     loading = false,
                     names = repository.layer(SaringRepository.NAMES),
                     browser = repository.layer(SaringRepository.BROWSER),
@@ -168,6 +198,7 @@ class SaringViewModel(app: Application) : AndroidViewModel(app) {
                     log = log,
                     busy = false,
                     notice = notice ?: it.notice,
+                    isPreview = false,
                 )
             }
         }

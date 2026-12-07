@@ -23,6 +23,10 @@ import org.yasvara.laras.data.ketik.KETIK_HOOK_PACKAGE
 import org.yasvara.laras.data.ketik.KetikFeatureDef
 import org.yasvara.laras.data.ketik.KetikRepository
 import org.yasvara.laras.data.ketik.KetikRuntimeHealth
+import org.json.JSONObject
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewKetikFlags
+import org.yasvara.laras.ui.components.previewKetikUi
 
 /** What Gboard says about an enabled feature, verified against both flags and runtime tags. */
 enum class FeatureState { ACTIVE, BLOCKED, WAITING, MISSING, NOT_APPLIED }
@@ -41,6 +45,7 @@ data class KeyboardUi(
     val loading: Boolean = true,
     val available: Boolean = true,
     val installed: Boolean = true,
+    val isPreview: Boolean = false,
     val features: List<KetikFeatureDef> = emptyList(),
     val on: Set<String> = emptySet(),
     val states: Map<String, FeatureState> = emptyMap(),
@@ -55,6 +60,7 @@ enum class FlagFilter { ALL, MODIFIED, AI_LAB, OFF }
 
 data class FlagEditorUi(
     val loading: Boolean = true,
+    val isPreview: Boolean = false,
     val query: String = "",
     val filter: FlagFilter = FlagFilter.ALL,
     val flags: List<FlagState> = emptyList(),
@@ -64,7 +70,7 @@ data class FlagEditorUi(
 )
 
 /** The stored overrides drive the switches; Gboard's live dump & Kait drive the state badges. */
-class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
+class KeyboardViewModel(private val app: Application) : AndroidViewModel(app) {
     private val repository = KetikRepository(app)
     private val kait = KaitRepository(app)
     private val writes = Mutex()
@@ -76,6 +82,15 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
     val editor: StateFlow<FlagEditorUi> = _editor.asStateFlow()
 
     private var cachedLiveKeys: Set<String> = emptySet()
+
+    init {
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect {
+                refresh()
+                if (_editor.value.totalCount > 0 || _editor.value.isPreview) loadAllFlags()
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch { load() }
@@ -95,8 +110,14 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 nextOn.remove(feature.id)
             }
-            cur.copy(on = nextOn, states = cur.states - feature.id)
+            val nextStates = if (cur.isPreview) {
+                nextOn.associateWith { FeatureState.ACTIVE }
+            } else {
+                cur.states - feature.id
+            }
+            cur.copy(on = nextOn, states = nextStates)
         }
+        if (_state.value.isPreview) return
         viewModelScope.launch {
             writes.withLock {
                 val catalog = _state.value.features.ifEmpty { repository.catalog() }
@@ -148,12 +169,37 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
     fun loadAllFlags() {
         viewModelScope.launch {
             _editor.update { it.copy(loading = true) }
+            val overrides = repository.overrides()
+            if (overrides == null && LarasUiPreview.isActive(app)) {
+                val cur = _editor.value
+                val sample = if (cur.isPreview && cur.flags.isNotEmpty()) cur.flags else previewKetikFlags()
+                val ov = sample.filter { it.fromUs }.associate { f ->
+                    val parsed: Any = when (f.type) {
+                        "Boolean" -> f.value == "true"
+                        "Long" -> f.value.toLongOrNull() ?: 0L
+                        "Integer" -> f.value.toIntOrNull() ?: 0
+                        else -> f.value
+                    }
+                    f.name to parsed
+                }
+                _editor.update {
+                    it.copy(
+                        loading = false,
+                        isPreview = true,
+                        flags = sample,
+                        overrides = ov,
+                        totalCount = sample.size,
+                    )
+                }
+                return@launch
+            }
             val all = repository.allFlagStates()
             cachedLiveKeys = all.mapTo(HashSet()) { it.name }
-            val ov = bundleToMap(repository.overrides())
+            val ov = bundleToMap(overrides)
             _editor.update {
                 it.copy(
                     loading = false,
+                    isPreview = false,
                     flags = all,
                     overrides = ov,
                     totalCount = all.size,
@@ -171,6 +217,15 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setRawFlag(name: String, value: Any) {
+        if (_editor.value.isPreview) {
+            _editor.update { cur ->
+                val nextFlags = cur.flags.map { f ->
+                    if (f.name == name) f.copy(value = value.toString(), sources = f.sources + "MANAGED_CONFIG") else f
+                }
+                cur.copy(flags = nextFlags, overrides = cur.overrides + (name to value))
+            }
+            return
+        }
         viewModelScope.launch {
             writes.withLock { repository.setSingleOverride(name, value) }
             delay(SETTLE_MS)
@@ -180,6 +235,21 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetRawFlag(name: String) {
+        if (_editor.value.isPreview) {
+            _editor.update { cur ->
+                val defaults = previewKetikFlags().associateBy { it.name }
+                val nextFlags = cur.flags.map { f ->
+                    if (f.name == name) {
+                        val defVal = defaults[name]?.value ?: if (f.type == "Boolean") "false" else ""
+                        f.copy(value = defVal, sources = setOf("DEFAULT"))
+                    } else {
+                        f
+                    }
+                }
+                cur.copy(flags = nextFlags, overrides = cur.overrides - name)
+            }
+            return
+        }
         viewModelScope.launch {
             writes.withLock { repository.removeSingleOverride(name) }
             delay(SETTLE_MS)
@@ -189,6 +259,15 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearAllOverrides() {
+        if (_editor.value.isPreview) {
+            _editor.update { cur ->
+                val nextFlags = cur.flags.map { f ->
+                    f.copy(sources = setOf("DEFAULT"))
+                }
+                cur.copy(flags = nextFlags, overrides = emptyMap())
+            }
+            return
+        }
         viewModelScope.launch {
             writes.withLock { repository.clearAllOverrides() }
             delay(SETTLE_MS)
@@ -197,9 +276,33 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun exportJson(): String? = repository.exportOverridesJson()
+    suspend fun exportJson(): String? {
+        if (_editor.value.isPreview) {
+            val obj = JSONObject()
+            _editor.value.overrides.forEach { (k, v) -> obj.put(k, v) }
+            return obj.toString(2)
+        }
+        return repository.exportOverridesJson()
+    }
 
     fun importJson(json: String) {
+        if (_editor.value.isPreview) {
+            runCatching {
+                val obj = JSONObject(json)
+                var count = 0
+                val iter = obj.keys()
+                while (iter.hasNext()) {
+                    val k = iter.next()
+                    setRawFlag(k, obj.get(k))
+                    count++
+                }
+                count
+            }.fold(
+                onSuccess = { n -> _editor.update { it.copy(message = "Imported $n flags") } },
+                onFailure = { e -> _editor.update { it.copy(message = "Import failed: ${e.message ?: "invalid JSON"}") } },
+            )
+            return
+        }
         viewModelScope.launch {
             val res = writes.withLock { repository.importOverridesJson(json) }
             _editor.update {
@@ -226,6 +329,12 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
         writes.withLock {
             val catalog = repository.catalog()
             val overrides = repository.overrides()
+            if (overrides == null && LarasUiPreview.isActive(app)) {
+                if (!_state.value.isPreview) {
+                    _state.value = previewKetikUi(catalog)
+                }
+                return@withLock
+            }
             val onFeatures = overrides?.let { b -> catalog.filter { it.isOn(b) } }.orEmpty()
             val names = onFeatures.flatMapTo(LinkedHashSet()) { it.allKnownFlagKeys() }
             val flags = if (names.isEmpty()) emptyMap() else repository.flagStates(names)
@@ -236,6 +345,7 @@ class KeyboardViewModel(app: Application) : AndroidViewModel(app) {
                 loading = false,
                 available = overrides != null,
                 installed = repository.gboardInstalled(),
+                isPreview = false,
                 features = catalog,
                 on = onFeatures.mapTo(HashSet()) { it.id },
                 states = onFeatures.associate { it.id to stateOf(it, flags, health) },

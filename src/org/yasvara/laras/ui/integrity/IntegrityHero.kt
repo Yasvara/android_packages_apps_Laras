@@ -52,9 +52,9 @@ import org.yasvara.laras.data.integrity.CheckState
 import org.yasvara.laras.data.integrity.IntegrityReport
 import org.yasvara.laras.data.integrity.Revocation
 import org.yasvara.laras.data.integrity.Tier
-import org.yasvara.laras.ui.components.HeroBackdropKind
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.StatusLine
 import org.yasvara.laras.ui.components.Tone
@@ -85,39 +85,28 @@ internal fun IntegrityHero(
     val report = state.check.report
     var details by rememberSaveable { mutableStateOf(false) }
 
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = container, contentColor = content) {
-        Box(Modifier.fillMaxWidth()) {
-            LarasHeroBackdrop(
-                kind = HeroBackdropKind.INTEGRITY_KEYBOX,
-                modifier = Modifier.matchParentSize(),
-                color = content,
-                alpha = if (state.health == Health.READY) 0.20f else 0.10f,
-                animated = state.health == Health.READY,
-            )
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Surface(
-                        Modifier.size(48.dp),
-                        shape = MaterialShapes.Gem.toShape(),
-                        color = colors.surface.copy(alpha = 0.65f),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            LarasMascotIcon(
-                                modifier = Modifier.size(28.dp),
-                                color = content,
-                            )
-                        }
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.hero_overline), style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            expected?.let { stringResource(it.label()) } ?: stringResource(R.string.hero_unverified),
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                    }
+    LarasHeroSurface(
+        containerColor = container,
+        contentColor = content,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LarasHeroBadge(
+                    kind = LarasMarkKind.INTEGRITY,
+                    shape = MaterialShapes.Gem.toShape(),
+                    containerColor = colors.surface.copy(alpha = 0.48f),
+                    contentColor = content,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.hero_overline), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        expected?.let { stringResource(it.label()) } ?: stringResource(R.string.hero_unverified),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
                 }
+            }
 
-                TierSteps(expected)
+            TierSteps(expected)
 
                 if (state.keybox.enabled && state.keybox.info != null) {
                     KeyboxRevocationPill(state.keybox.revocation)
@@ -145,7 +134,6 @@ internal fun IntegrityHero(
             }
         }
     }
-}
 
 @Composable
 private fun KeyboxRevocationPill(revocation: Revocation) {

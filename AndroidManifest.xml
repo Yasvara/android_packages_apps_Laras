@@ -231,7 +231,7 @@
             android:theme="@style/Theme.Laras" />
         <activity-alias
             android:name=".AkarLauncherAlias"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_akar_launcher"
             android:label="@string/akar_title"

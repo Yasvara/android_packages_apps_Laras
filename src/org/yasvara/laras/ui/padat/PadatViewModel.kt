@@ -31,6 +31,8 @@ import org.yasvara.laras.data.padat.PadatRepository
 import org.yasvara.laras.data.padat.PadatScanResult
 import org.yasvara.laras.data.padat.PadatScopes
 import org.yasvara.laras.data.padat.PadatStatus
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewPadatUi
 
 data class RunningAppPrompt(
     val packageName: String,
@@ -61,6 +63,7 @@ data class PadatUiState(
     val queue: BatchQueueState? = null,
     val recentResults: Map<String, PadatAppResult> = emptyMap(),
     val runningPrompt: RunningAppPrompt? = null,
+    val isPreview: Boolean = false,
 ) {
     val totalLogicalBytes: Long get() = apps.sumOf { it.logicalBytes }
     val totalPhysicalBytes: Long get() = apps.sumOf { it.physicalBytes }
@@ -136,7 +139,9 @@ class PadatViewModel(app: Application) : AndroidViewModel(app) {
     private var localBatchCancelled = false
 
     init {
-        refresh()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { refresh() }
+        }
     }
 
     fun refresh() {
@@ -145,7 +150,11 @@ class PadatViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(loading = !hadApps, refreshing = true) }
             val avail = repo.available
             if (!avail) {
-                _state.update { it.copy(available = false, loading = false, refreshing = false) }
+                if (LarasUiPreview.isActive(getApplication())) {
+                    _state.value = previewPadatUi(autoTier1 = _state.value.policy.autoTier1).copy(isPreview = true)
+                } else {
+                    _state.update { PadatUiState(available = false, loading = false, refreshing = false) }
+                }
                 return@launch
             }
 
@@ -416,6 +425,10 @@ class PadatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAutoTier1(enabled: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(policy = it.policy.copy(autoTier1 = enabled)) }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val updated = _state.value.policy.copy(autoTier1 = enabled)
             if (repo.savePolicy(updated)) {

@@ -15,6 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +30,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
@@ -39,6 +42,8 @@ import org.yasvara.laras.catalog.Prefs
 import org.yasvara.laras.catalog.Surface
 import org.yasvara.laras.catalog.SystemGroup
 import org.yasvara.laras.ui.brightness.BrightnessScreen
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.UiPreviewOverlay
 import org.yasvara.laras.ui.color.ColorScreen
 import org.yasvara.laras.ui.connectivity.WifiRegionScreen
 import org.yasvara.laras.ui.haptics.HapticsScreen
@@ -184,6 +189,8 @@ fun LarasApp(
     launchSeq: Int = 0,
     viewModel: LarasViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(context) { LarasUiPreview.ensureInitialized(context) }
     val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf(start) }
     LaunchedEffect(launchSeq) {
         if (launchSeq > 0) {
@@ -202,7 +209,8 @@ fun LarasApp(
     }
     val open: (Route) -> Unit = { backStack.add(it) }
 
-    SharedTransitionLayout {
+    Box(Modifier.fillMaxSize()) {
+        SharedTransitionLayout {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
             LocalKeyguardRenderer provides keyguard,
@@ -293,5 +301,7 @@ fun LarasApp(
                 },
             )
         }
+        }
+        UiPreviewOverlay()
     }
 }

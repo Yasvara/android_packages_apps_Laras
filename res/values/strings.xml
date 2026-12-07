@@ -910,6 +910,15 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lelap_filter_noisy">Tried to wake</string>
     <string name="lelap_filter_user">User</string>
     <string name="lelap_filter_system">System</string>
+    <string name="lelap_sort">Sort apps</string>
+    <string name="lelap_sort_active">Active rules first</string>
+    <string name="lelap_sort_active_short">Active</string>
+    <string name="lelap_sort_az">Name (A–Z)</string>
+    <string name="lelap_sort_az_short">A–Z</string>
+    <string name="lelap_sort_za">Name (Z–A)</string>
+    <string name="lelap_sort_za_short">Z–A</string>
+    <string name="lelap_sort_blocked">Most blocked</string>
+    <string name="lelap_sort_blocked_short">Blocked</string>
     <string name="lelap_app_widget">Asleep, its widget stays live</string>
     <string name="lelap_app_blocked">%1$d blocked</string>
     <string name="lelap_apps_empty">No app matches</string>
@@ -1279,4 +1288,10 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="launcher_section_drawer">App Drawer</string>
     <string name="launcher_section_gestures">Folders, Badges &amp; Gestures</string>
     <string name="launcher_home_card_summary">Home screen grid, dock, app drawer &amp; built-in launcher</string>
+    <string name="ui_preview_label">UI Preview</string>
+    <string name="ui_preview_banner">UI Preview · Sample data (ROM service unavailable)</string>
+    <string name="ui_preview_enable">Preview UI</string>
+    <string name="ui_preview_disable">Turn off</string>
+    <string name="lab_ui_preview">UI Preview mode</string>
+    <string name="lab_ui_preview_summary">Show interactive sample data on screens when Yasvara ROM services are unavailable</string>
 </resources>

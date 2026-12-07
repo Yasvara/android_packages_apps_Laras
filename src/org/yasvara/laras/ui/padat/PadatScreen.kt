@@ -107,11 +107,12 @@ import org.yasvara.laras.data.padat.PadatScopes
 import org.yasvara.laras.data.padat.PadatStatus
 import org.yasvara.laras.data.padat.ScopeBucket
 import org.yasvara.laras.ui.components.AppIcon
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasFilterRow
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSearchBar
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -312,6 +313,12 @@ fun PadatScreen(
                 return@Page
             }
 
+            if (ui.isPreview) {
+                item(key = "ui_preview") {
+                    UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+                }
+            }
+
             // 1. Hero summary card + opt-in Auto Tier-1 toggle (default OFF)
             item(key = "hero") {
                 val savedText = Formatter.formatShortFileSize(context, ui.totalSavedBytes)
@@ -325,28 +332,25 @@ fun PadatScreen(
                     "—"
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                val isCompressing = ui.activePackage != null
+                val hasSavings = ui.totalSavedBytes > 0L
+
+                LarasHeroSurface(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp),
                 ) {
-                    Box(Modifier.fillMaxWidth()) {
-                        LarasHeroBackdrop(
-                            kind = HeroBackdropKind.PADAT_STORAGE,
-                            modifier = Modifier.matchParentSize(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            alpha = 0.20f,
-                            animated = ui.activePackage != null,
-                        )
-                        Column(Modifier.padding(18.dp)) {
+                    Column(Modifier.padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.Compress,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
+                            LarasHeroBadge(
+                                kind = LarasMarkKind.PADAT,
+                                size = 34.dp,
+                                iconSize = 19.dp,
+                                shape = RoundedCornerShape(11.dp),
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = stringResource(R.string.padat_hero_label),
                                 style = MaterialTheme.typography.labelLarge,
@@ -386,7 +390,32 @@ fun PadatScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
-                        Spacer(Modifier.height(16.dp))
+                        if (isCompressing) {
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(99.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        } else if (ui.totalLogicalBytes > 0L && ui.totalSavedBytes > 0L) {
+                            val usedRatio = (ui.totalPhysicalBytes.toFloat() / ui.totalLogicalBytes.toFloat()).coerceIn(0.05f, 1f)
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(
+                                progress = { usedRatio },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(99.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.50f),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
@@ -419,7 +448,6 @@ fun PadatScreen(
                         }
                     }
                 }
-            }
             }
 
             // 1b. Live batch queue summary banner when multiple apps are queued in system_server

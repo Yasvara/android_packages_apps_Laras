@@ -20,10 +20,14 @@ import org.yasvara.laras.data.visibility.ObserverConfig
 import org.yasvara.laras.data.visibility.TabirTemplate
 import org.yasvara.laras.data.visibility.UserApp
 import org.yasvara.laras.data.visibility.VisibilitySuggestions
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.evaluatePreviewTabirViewAs
+import org.yasvara.laras.ui.components.previewTabirUi
 
 data class AppVisibilityUi(
     val loading: Boolean = true,
     val available: Boolean = true,
+    val isPreview: Boolean = false,
     val scope: Int = Rules.SCOPE_SELECTED,
     val hideXposed: Boolean = true,
     val hideRomPackages: Boolean = true,
@@ -116,27 +120,91 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
 
     init {
         refresh(reloadApps = true)
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect {
+                refresh(reloadApps = false)
+            }
+        }
     }
 
     fun refresh(reloadApps: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) { load(reloadApps = reloadApps) }
     }
 
-    fun setScope(scope: Int) = edit { repository.setScope(scope) }
+    private fun updatePreview(transform: (AppVisibilityUi) -> AppVisibilityUi) {
+        val next = transform(_state.value)
+        val callers = if (next.scope == Rules.SCOPE_ALL_USER_APPS) next.exceptions else next.observers
+        val configuredObservers = next.observers + next.observerConfigs.keys
+        val withDerived = next.copy(
+            callers = callers,
+            suggestedDetectors = next.apps.map { it.packageName }.filter {
+                VisibilitySuggestions.isDetector(it) && it !in configuredObservers
+            },
+        )
+        _state.value = evaluatePreviewTabirViewAs(withDerived, withDerived.viewAs)
+    }
 
-    fun setHideXposed(hide: Boolean) = edit { repository.setHideXposed(hide) }
+    fun setScope(scope: Int) {
+        if (_state.value.isPreview) {
+            updatePreview { it.copy(scope = scope) }
+            return
+        }
+        edit { repository.setScope(scope) }
+    }
 
-    fun setHideRomPackages(hide: Boolean) = edit { repository.setHideRomPackages(hide) }
+    fun setHideXposed(hide: Boolean) {
+        if (_state.value.isPreview) {
+            updatePreview { it.copy(hideXposed = hide) }
+            return
+        }
+        edit { repository.setHideXposed(hide) }
+    }
 
-    fun setHideRootTooling(hide: Boolean) = edit { repository.setHideRootTooling(hide) }
+    fun setHideRomPackages(hide: Boolean) {
+        if (_state.value.isPreview) {
+            updatePreview { it.copy(hideRomPackages = hide) }
+            return
+        }
+        edit { repository.setHideRomPackages(hide) }
+    }
 
-    fun setDevOptionsHideMode(mode: Int) = edit { repository.setDevOptionsHideMode(mode) }
+    fun setHideRootTooling(hide: Boolean) {
+        if (_state.value.isPreview) {
+            updatePreview { it.copy(hideRootTooling = hide) }
+            return
+        }
+        edit { repository.setHideRootTooling(hide) }
+    }
 
-    fun setHidden(pkg: String, hidden: Boolean) =
+    fun setDevOptionsHideMode(mode: Int) {
+        if (_state.value.isPreview) {
+            updatePreview { it.copy(devOptionsHideMode = mode) }
+            return
+        }
+        edit { repository.setDevOptionsHideMode(mode) }
+    }
+
+    fun setHidden(pkg: String, hidden: Boolean) {
+        if (_state.value.isPreview) {
+            updatePreview { it.copy(hidden = if (hidden) it.hidden + pkg else it.hidden - pkg) }
+            return
+        }
         edit { repository.setListed(Rules.LIST_HIDDEN, listOf(pkg), hidden) }
+    }
 
-    fun setCaller(pkg: String, listed: Boolean) =
+    fun setCaller(pkg: String, listed: Boolean) {
+        if (_state.value.isPreview) {
+            updatePreview { cur ->
+                if (cur.scope == Rules.SCOPE_ALL_USER_APPS) {
+                    cur.copy(exceptions = if (listed) cur.exceptions + pkg else cur.exceptions - pkg)
+                } else {
+                    cur.copy(observers = if (listed) cur.observers + pkg else cur.observers - pkg)
+                }
+            }
+            return
+        }
         edit { repository.setListed(_state.value.callersList, listOf(pkg), listed) }
+    }
 
     fun saveTemplateWithApplied(
         oldName: String?,
@@ -144,29 +212,82 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
         mode: Int,
         targetPackages: Set<String>,
         appliedObservers: Set<String>,
-    ) = edit {
-        repository.setTemplateWithAppliedApps(
-            oldName = oldName,
-            newName = newName,
-            mode = mode,
-            targetPackages = targetPackages,
-            appliedObservers = appliedObservers,
-        )
+    ) {
+        if (_state.value.isPreview) {
+            updatePreview { cur ->
+                val filtered = cur.templates.filterNot { it.name == oldName || it.name == newName }
+                val updatedTemplates = (filtered + TabirTemplate(newName, mode, targetPackages))
+                    .sortedBy { it.name.lowercase() }
+                val nextConfigs = LinkedHashMap<String, ObserverConfig>()
+                for ((obs, cfg) in cur.observerConfigs) {
+                    val cleanedTpls = cfg.templates - setOfNotNull(oldName, newName)
+                    val wantApplied = obs in appliedObservers
+                    val finalTpls = if (wantApplied) cleanedTpls + newName else cleanedTpls
+                    if (finalTpls.isNotEmpty() || cfg.packages.isNotEmpty()) {
+                        nextConfigs[obs] = cfg.copy(
+                            mode = if (wantApplied) mode else cfg.mode,
+                            templates = finalTpls,
+                        )
+                    }
+                }
+                for (obs in appliedObservers) {
+                    if (obs !in nextConfigs) {
+                        nextConfigs[obs] = ObserverConfig(mode, emptySet(), setOf(newName))
+                    }
+                }
+                cur.copy(templates = updatedTemplates, observerConfigs = nextConfigs)
+            }
+            return
+        }
+        edit {
+            repository.setTemplateWithAppliedApps(
+                oldName = oldName,
+                newName = newName,
+                mode = mode,
+                targetPackages = targetPackages,
+                appliedObservers = appliedObservers,
+            )
+        }
     }
 
-    fun deleteTemplate(name: String) =
+    fun deleteTemplate(name: String) {
+        if (_state.value.isPreview) {
+            updatePreview { cur ->
+                val nextTemplates = cur.templates.filterNot { it.name == name }
+                val nextConfigs = cur.observerConfigs.mapValues { (_, cfg) ->
+                    cfg.copy(templates = cfg.templates - name)
+                }.filterValues { it.templates.isNotEmpty() || it.packages.isNotEmpty() }
+                cur.copy(templates = nextTemplates, observerConfigs = nextConfigs)
+            }
+            return
+        }
         edit { repository.deleteTemplate(name) }
+    }
 
     fun saveObserverConfig(
         observer: String,
         mode: Int,
         packages: Set<String>,
         templates: Set<String>,
-    ) = edit {
-        if (mode == Rules.MODE_GLOBAL) {
-            repository.clearObserverConfig(observer)
-        } else {
-            repository.setObserverConfig(observer, mode, packages, templates)
+    ) {
+        if (_state.value.isPreview) {
+            updatePreview { cur ->
+                val next = cur.observerConfigs.toMutableMap()
+                if (mode == Rules.MODE_GLOBAL) {
+                    next.remove(observer)
+                } else {
+                    next[observer] = ObserverConfig(mode, packages, templates)
+                }
+                cur.copy(observerConfigs = next)
+            }
+            return
+        }
+        edit {
+            if (mode == Rules.MODE_GLOBAL) {
+                repository.clearObserverConfig(observer)
+            } else {
+                repository.setObserverConfig(observer, mode, packages, templates)
+            }
         }
     }
 
@@ -175,14 +296,39 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
         mode: Int,
         packages: Set<String>,
         templates: Set<String>,
-    ) = edit {
-        repository.setBulkObserverConfig(observers, mode, packages, templates)
+    ) {
+        if (_state.value.isPreview) {
+            updatePreview { cur ->
+                val next = cur.observerConfigs.toMutableMap()
+                for (obs in observers) {
+                    if (mode == Rules.MODE_GLOBAL) {
+                        next.remove(obs)
+                    } else {
+                        next[obs] = ObserverConfig(mode, packages, templates)
+                    }
+                }
+                cur.copy(observerConfigs = next)
+            }
+            return
+        }
+        edit {
+            repository.setBulkObserverConfig(observers, mode, packages, templates)
+        }
     }
 
-    fun clearObserverConfig(observer: String) =
+    fun clearObserverConfig(observer: String) {
+        if (_state.value.isPreview) {
+            updatePreview { cur -> cur.copy(observerConfigs = cur.observerConfigs - observer) }
+            return
+        }
         edit { repository.clearObserverConfig(observer) }
+    }
 
     fun viewAs(pkg: String?) {
+        if (_state.value.isPreview) {
+            _state.value = evaluatePreviewTabirViewAs(_state.value, pkg)
+            return
+        }
         _state.value = _state.value.copy(viewAs = pkg)
         if (pkg == null) {
             _state.value = _state.value.copy(
@@ -199,6 +345,17 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
 
     fun applySuggestion() {
         val ui = _state.value
+        if (ui.isPreview) {
+            updatePreview { cur ->
+                cur.copy(
+                    hidden = cur.hidden + cur.suggestedTargets,
+                    observers = cur.observers + cur.suggestedDetectors,
+                    suggestedTargets = emptyList(),
+                    suggestedDetectors = emptyList(),
+                )
+            }
+            return
+        }
         edit {
             if (ui.suggestedTargets.isNotEmpty()) {
                 repository.setListed(Rules.LIST_HIDDEN, ui.suggestedTargets, true)
@@ -210,6 +367,10 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
     }
 
     fun forceStopHidden(onDone: (Int) -> Unit) {
+        if (_state.value.isPreview) {
+            onDone(_state.value.totalHiddenTargetCount)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val count = repository.forceStopHiddenTargets()
             withContext(Dispatchers.Main) { onDone(count) }
@@ -217,6 +378,10 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
     }
 
     fun forceStopAndLaunch(pkg: String, onDone: (Boolean) -> Unit) {
+        if (_state.value.isPreview) {
+            onDone(false)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             repository.forceStopPackage(pkg)
             val launch = app.packageManager.getLaunchIntentForPackage(pkg)?.apply {
@@ -235,6 +400,10 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
     }
 
     fun resetObserverRiskCache(pkg: String, andLaunch: Boolean = false, onDone: (Boolean) -> Unit) {
+        if (_state.value.isPreview) {
+            onDone(true)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val ok = repository.resetObserverRiskCache(pkg)
             if (ok && andLaunch) {
@@ -249,6 +418,10 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
     }
 
     fun exportJson(onReady: (String) -> Unit) {
+        if (_state.value.isPreview) {
+            onReady("{}")
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val json = repository.exportConfigJson()
             withContext(Dispatchers.Main) { onReady(json) }
@@ -256,6 +429,10 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
     }
 
     fun importJson(json: String, onDone: (Boolean) -> Unit) {
+        if (_state.value.isPreview) {
+            onDone(true)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val ok = repository.importConfigJson(json)
             if (ok) load(reloadApps = false)
@@ -290,7 +467,13 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
     private fun load(reloadApps: Boolean) {
         val snap = repository.loadSnapshot()
         if (!snap.available) {
-            _state.value = _state.value.copy(loading = false, available = false)
+            if (LarasUiPreview.isActive(app)) {
+                if (!_state.value.isPreview || reloadApps) {
+                    _state.value = previewTabirUi()
+                }
+            } else {
+                _state.value = AppVisibilityUi(loading = false, available = false, isPreview = false)
+            }
             return
         }
 
@@ -336,6 +519,7 @@ class AppVisibilityViewModel(private val app: Application) : AndroidViewModel(ap
         _state.value = _state.value.copy(
             loading = false,
             available = true,
+            isPreview = false,
             scope = snap.scope,
             hideXposed = snap.hideXposed,
             hideRomPackages = snap.hideRomPackages,

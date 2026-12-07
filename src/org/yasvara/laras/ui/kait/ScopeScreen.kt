@@ -53,15 +53,15 @@ import org.yasvara.laras.R
 import org.yasvara.laras.data.kait.ScopeApp
 import org.yasvara.laras.ui.components.AppIcon
 import org.yasvara.laras.ui.components.CheckSwitch
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasBadge
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
+import org.yasvara.laras.ui.components.LarasHeroSurface
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.Tone
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.screens.Page
@@ -93,20 +93,18 @@ fun ScopeScreen(module: String, onBack: () -> Unit) {
     }
 
     Page(ui.module?.label ?: module, onBack) {
+        if (ui.isPreview) {
+            item("ui_preview") {
+                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+            }
+        }
         item("summary") {
-            Surface(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                shape = LarasShapes.Hero,
-                color = LarasSurfaces.card,
+            LarasHeroSurface(
+                containerColor = LarasSurfaces.card,
+                contentColor = scheme.onSurface,
+                modifier = Modifier.padding(bottom = 8.dp),
             ) {
-                Box(Modifier.fillMaxWidth()) {
-                    LarasHeroBackdrop(
-                        kind = HeroBackdropKind.KAIT_MODULES,
-                        modifier = Modifier.matchParentSize(),
-                        color = scheme.primary,
-                        alpha = 0.16f,
-                    )
-                    Row(
+                Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -155,7 +153,6 @@ fun ScopeScreen(module: String, onBack: () -> Unit) {
                             Text(stringResource(R.string.kait_btn_open_ui))
                         }
                     }
-                }
                 }
             }
         }

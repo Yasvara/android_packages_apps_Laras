@@ -92,6 +92,7 @@ val Element.icon: ImageVector
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val SystemGroup.polygon: RoundedPolygon
     get() = when (this) {
+        SystemGroup.UPDATES -> MaterialShapes.Gem
         SystemGroup.STYLE -> MaterialShapes.Flower
         SystemGroup.DISPLAY -> MaterialShapes.Sunny
         SystemGroup.SOUND -> MaterialShapes.Cookie6Sided

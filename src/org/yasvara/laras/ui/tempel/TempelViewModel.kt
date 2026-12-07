@@ -26,11 +26,14 @@ import org.yasvara.laras.data.tempel.TempelTagEngine
 import org.yasvara.laras.data.tempel.WriteReport
 import org.yasvara.laras.data.tempel.WriteTarget
 import org.yasvara.laras.tempel.TempelTile
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewTempelUi
 
 enum class TempelTab { VAULT, SCAN, WRITE }
 
 data class TempelUiState(
     val available: Boolean = true,
+    val isPreview: Boolean = false,
     val caps: TempelCaps = TempelCaps(false, false, false, false, "", 0),
     val profiles: List<TempelProfile> = emptyList(),
     val activeId: Int = 0,
@@ -48,13 +51,16 @@ data class TempelUiState(
     val statusMessage: String? = null,
 )
 
-class TempelViewModel(app: Application) : AndroidViewModel(app) {
+class TempelViewModel(private val app: Application) : AndroidViewModel(app) {
     private val repo = TempelRepository(app)
     private val _ui = MutableStateFlow(TempelUiState())
     val ui: StateFlow<TempelUiState> = _ui.asStateFlow()
 
     init {
         refresh()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { refresh() }
+        }
     }
 
     fun refresh() {
@@ -68,6 +74,11 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
                 val wallets = repo.installedPaymentWallets()
                 listOf(avail, caps, list, active, defPay, wallets)
             }
+            val avail = data[0] as Boolean
+            if (!avail && LarasUiPreview.isActive(app)) {
+                _ui.update { cur -> if (cur.isPreview) cur else previewTempelUi(cur) }
+                return@launch
+            }
             @Suppress("UNCHECKED_CAST")
             val list = data[2] as List<TempelProfile>
             @Suppress("UNCHECKED_CAST")
@@ -79,7 +90,8 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
                     list.firstOrNull { it.kind != ProfileKind.PAYMENT_WALLET }?.id ?: 0
                 }
                 cur.copy(
-                    available = data[0] as Boolean,
+                    available = avail,
+                    isPreview = false,
                     caps = data[1] as TempelCaps,
                     profiles = list,
                     activeId = data[3] as Int,
@@ -108,6 +120,10 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun activate(id: Int) {
+        if (_ui.value.isPreview) {
+            _ui.update { cur -> cur.copy(activeId = id, caps = cur.caps.copy(activeId = id)) }
+            return
+        }
         viewModelScope.launch {
             val caps = withContext(Dispatchers.IO) { repo.capabilities() }
             if (id != 0 && !caps.nfcOn) {
@@ -122,6 +138,10 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun enableNfc() {
+        if (_ui.value.isPreview) {
+            _ui.update { it.copy(caps = it.caps.copy(nfcOn = true)) }
+            return
+        }
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -136,6 +156,10 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleShield() {
+        if (_ui.value.isPreview) {
+            _ui.update { it.copy(caps = it.caps.copy(observeEnabled = !it.caps.observeEnabled)) }
+            return
+        }
         viewModelScope.launch {
             val target = !_ui.value.caps.observeEnabled
             val ok = withContext(Dispatchers.IO) { repo.setShield(target) }
@@ -146,6 +170,16 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun remove(id: Int) {
+        if (_ui.value.isPreview) {
+            _ui.update { cur ->
+                val next = cur.profiles.filterNot { it.id == id }
+                cur.copy(
+                    profiles = next,
+                    activeId = if (cur.activeId == id) 0 else cur.activeId,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.remove(id) }
             TempelTile.requestRefresh(getApplication())
@@ -154,6 +188,10 @@ class TempelViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setDefaultPayment(id: Int) {
+        if (_ui.value.isPreview) {
+            _ui.update { it.copy(defaultPaymentId = id) }
+            return
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.setDefaultPayment(id) }
             refresh()

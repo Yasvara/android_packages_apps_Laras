@@ -4,3 +4,5 @@ __pycache__/
 .yasvara-sdk/
 build/
 local.properties
+.aistudio/
+public/assets/aistudio/

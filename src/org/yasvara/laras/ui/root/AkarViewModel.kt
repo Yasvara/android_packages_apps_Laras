@@ -32,6 +32,8 @@ import org.yasvara.laras.data.root.RootScope
 import org.yasvara.laras.data.root.RootState
 import org.yasvara.laras.data.root.RootTier
 import org.yasvara.laras.data.root.ZygiskConfig
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewAkarUi
 
 data class DeviceInfo(
     val model: String = Build.MODEL,
@@ -72,6 +74,7 @@ data class AkarUi(
     val consoleExitCode: Int? = null,
     /** Set when a change was refused (locked device, daemon missing…). */
     val error: Boolean = false,
+    val isPreview: Boolean = false,
 ) {
     /** adb shell is enrolled as the pseudo package "shell". */
     val adbShell: RootGrant? get() = grants.firstOrNull { it.uid == RootRepository.UID_SHELL }
@@ -84,20 +87,65 @@ data class AkarUi(
  */
 class AkarViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RootRepository(app)
-    private val _state = MutableStateFlow(AkarUi())
+    private val _state = MutableStateFlow(
+        AkarUi(
+            pinSupported = AkarShortcuts.isPinSupported(app),
+            shortcutPinned = AkarShortcuts.isPinned(app),
+            drawerEnabled = AkarShortcuts.isDrawerEnabled(app),
+        ),
+    )
     val state: StateFlow<AkarUi> = _state.asStateFlow()
 
     fun repository() = repo
 
+    init {
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { load() }
+        }
+    }
+
     fun load(isRefresh: Boolean = false) {
         viewModelScope.launch {
             if (isRefresh) _state.update { it.copy(refreshing = true) }
+            val appCtx: Context = getApplication()
+            val pinSupported = AkarShortcuts.isPinSupported(appCtx)
+            val shortcutPinned = AkarShortcuts.isPinned(appCtx)
+            val drawerEnabled = AkarShortcuts.isDrawerEnabled(appCtx)
             val s = repo.state()
             if (s == null) {
-                _state.update { it.copy(loading = false, refreshing = false, available = false) }
+                if (LarasUiPreview.isActive(appCtx)) {
+                    val cur = _state.value
+                    _state.value = if (cur.isPreview) {
+                        cur.copy(
+                            loading = false,
+                            refreshing = false,
+                            available = true,
+                            pinSupported = pinSupported,
+                            shortcutPinned = shortcutPinned,
+                            drawerEnabled = drawerEnabled,
+                        )
+                    } else {
+                        previewAkarUi(enabled = true, frozen = false).copy(
+                            isPreview = true,
+                            pinSupported = pinSupported,
+                            shortcutPinned = shortcutPinned,
+                            drawerEnabled = drawerEnabled,
+                        )
+                    }
+                } else {
+                    _state.update {
+                        AkarUi(
+                            loading = false,
+                            refreshing = false,
+                            available = false,
+                            pinSupported = pinSupported,
+                            shortcutPinned = shortcutPinned,
+                            drawerEnabled = drawerEnabled,
+                        )
+                    }
+                }
                 return@launch
             }
-            val appCtx: Context = getApplication()
             val (grants, denied, audit, allApps, modules, bootguard, zygisk) = coroutineScope {
                 val g = async { repo.grants() }
                 val d = async { repo.denied() }
@@ -148,9 +196,23 @@ class AkarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setEnabled(on: Boolean, onDone: ((Boolean) -> Unit)? = null) = change(onDone) { repo.setEnabled(on) }
+    fun setEnabled(on: Boolean, onDone: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(state = it.state.copy(enabled = on, frozen = if (!on) false else it.state.frozen)) }
+            onDone?.invoke(true)
+            return
+        }
+        change(onDone) { repo.setEnabled(on) }
+    }
 
-    fun setFrozen(on: Boolean, onDone: ((Boolean) -> Unit)? = null) = change(onDone) { repo.setFrozen(on) }
+    fun setFrozen(on: Boolean, onDone: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(state = it.state.copy(frozen = on)) }
+            onDone?.invoke(true)
+            return
+        }
+        change(onDone) { repo.setFrozen(on) }
+    }
 
     fun enroll(
         pkg: String,
@@ -160,38 +222,99 @@ class AkarViewModel(app: Application) : AndroidViewModel(app) {
         globalNamespace: Boolean = true,
         flags: Int = 0,
         onDone: ((Boolean) -> Unit)? = null,
-    ) = change(onDone) {
-        val ok = repo.enroll(pkg, tier, scope, durationMs, globalNamespace, flags)
-        if (ok) {
-            if (pkg == RootRepository.SHELL_PACKAGE) {
-                repo.saveAdbPreset(tier, scope, durationMs)
+    ) {
+        if (_state.value.isPreview) {
+            val now = System.currentTimeMillis()
+            val cur = _state.value
+            val uid = if (pkg == RootRepository.SHELL_PACKAGE) {
+                RootRepository.UID_SHELL
             } else {
-                repo.saveProfile(pkg, tier, scope, durationMs, flags)
+                cur.installedApps.firstOrNull { pkg in it.sharedPackages }?.uid
+                    ?: cur.grants.firstOrNull { pkg in it.packages }?.uid
+                    ?: (10300 + (pkg.hashCode() and 0xFF))
+            }
+            val nextGrant = RootGrant(
+                uid = uid,
+                tier = tier,
+                scope = scope,
+                globalNamespace = globalNamespace,
+                flags = flags,
+                expiresMs = if (scope == RootScope.TIMED && durationMs > 0) now + durationMs else 0L,
+                grantedMs = now,
+                lastUsedMs = now,
+                packages = listOf(pkg),
+            )
+            _state.update {
+                it.copy(
+                    grants = it.grants.filterNot { g -> g.uid == uid } + nextGrant,
+                    adbPreset = if (pkg == RootRepository.SHELL_PACKAGE) GrantPreset(tier, scope, durationMs) else it.adbPreset,
+                )
+            }
+            onDone?.invoke(true)
+            return
+        }
+        change(onDone) {
+            val ok = repo.enroll(pkg, tier, scope, durationMs, globalNamespace, flags)
+            if (ok) {
+                if (pkg == RootRepository.SHELL_PACKAGE) {
+                    repo.saveAdbPreset(tier, scope, durationMs)
+                } else {
+                    repo.saveProfile(pkg, tier, scope, durationMs, flags)
+                }
+            }
+            ok
+        }
+    }
+
+    fun revoke(uid: Int, onDone: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(grants = it.grants.filterNot { g -> g.uid == uid }) }
+            onDone?.invoke(true)
+            return
+        }
+        change(onDone) { repo.revoke(uid) }
+    }
+
+    fun revokeAll(onDone: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(grants = emptyList()) }
+            onDone?.invoke(true)
+            return
+        }
+        change(onDone) { repo.revokeAll(); true }
+    }
+
+    fun setAdbShell(on: Boolean, onDone: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isPreview) {
+            if (on) {
+                val p = _state.value.adbPreset
+                enroll(RootRepository.SHELL_PACKAGE, p.tier, p.scope, p.durationMs, onDone = onDone)
+            } else {
+                revoke(RootRepository.UID_SHELL, onDone)
+            }
+            return
+        }
+        change(onDone) {
+            if (on) {
+                val preset = repo.adbPreset()
+                repo.enroll(
+                    RootRepository.SHELL_PACKAGE,
+                    preset.tier,
+                    preset.scope,
+                    durationMs = if (preset.scope == RootScope.TIMED) preset.durationMs else 0L,
+                )
+            } else {
+                repo.revoke(RootRepository.UID_SHELL)
+                true
             }
         }
-        ok
     }
 
-    fun revoke(uid: Int, onDone: ((Boolean) -> Unit)? = null) = change(onDone) { repo.revoke(uid) }
-
-    fun revokeAll(onDone: ((Boolean) -> Unit)? = null) = change(onDone) { repo.revokeAll(); true }
-
-    fun setAdbShell(on: Boolean, onDone: ((Boolean) -> Unit)? = null) = change(onDone) {
-        if (on) {
-            val preset = repo.adbPreset()
-            repo.enroll(
-                RootRepository.SHELL_PACKAGE,
-                preset.tier,
-                preset.scope,
-                durationMs = if (preset.scope == RootScope.TIMED) preset.durationMs else 0L,
-            )
-        } else {
-            repo.revoke(RootRepository.UID_SHELL)
-            true
+    fun setAdbConfig(tier: RootTier, scope: RootScope, durationMs: Long, onDone: ((Boolean) -> Unit)? = null) {
+        if (_state.value.isPreview) {
+            enroll(RootRepository.SHELL_PACKAGE, tier, scope, durationMs, onDone = onDone)
+            return
         }
-    }
-
-    fun setAdbConfig(tier: RootTier, scope: RootScope, durationMs: Long, onDone: ((Boolean) -> Unit)? = null) =
         change(onDone) {
             repo.saveAdbPreset(tier, scope, durationMs)
             repo.enroll(
@@ -201,10 +324,28 @@ class AkarViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = if (scope == RootScope.TIMED) durationMs else 0L,
             )
         }
+    }
 
-    fun setOption(key: String, value: Int) = change { repo.setOption(key, value) }
+    fun setOption(key: String, value: Int) {
+        if (_state.value.isPreview) {
+            _state.update {
+                when (key) {
+                    "idle_days" -> it.copy(idleDays = value)
+                    "notify_denied" -> it.copy(notifyDenied = value != 0)
+                    "log_full" -> it.copy(logFull = value == 1)
+                    else -> it
+                }
+            }
+            return
+        }
+        change { repo.setOption(key, value) }
+    }
 
     fun clearDenied() {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(denied = emptyList()) }
+            return
+        }
         viewModelScope.launch {
             repo.clearDenied()
             load()
@@ -212,6 +353,10 @@ class AkarViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun runSelfTest() {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(selfTest = "ok (UI Preview)", selfTestOk = true) }
+            return
+        }
         viewModelScope.launch {
             val testing = getApplication<Application>().getString(R.string.akar_selftest_running)
             _state.update { it.copy(selfTest = testing, selfTestOk = null) }
@@ -259,11 +404,38 @@ class AkarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setModuleEnabled(id: String, enabled: Boolean) = change { repo.setModuleEnabled(id, enabled) }
+    fun setModuleEnabled(id: String, enabled: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { cur ->
+                cur.copy(modules = cur.modules.map { if (it.id == id) it.copy(enabled = enabled) else it })
+            }
+            return
+        }
+        change { repo.setModuleEnabled(id, enabled) }
+    }
 
-    fun setModuleRemove(id: String, remove: Boolean) = change { repo.setModuleRemove(id, remove) }
+    fun setModuleRemove(id: String, remove: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { cur ->
+                cur.copy(modules = cur.modules.map { if (it.id == id) it.copy(remove = remove) else it })
+            }
+            return
+        }
+        change { repo.setModuleRemove(id, remove) }
+    }
 
     fun runModuleAction(mod: AkarModule) {
+        if (_state.value.isPreview) {
+            _state.update {
+                it.copy(
+                    moduleBusy = false,
+                    consoleTitle = mod.name,
+                    consoleLog = "UI Preview: executed action.sh for ${mod.id}\nDone.",
+                    consoleExitCode = 0,
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(moduleBusy = true, consoleTitle = mod.name, consoleLog = "…", consoleExitCode = null) }
             val res = repo.runModuleAction(mod.id)
@@ -280,28 +452,68 @@ class AkarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSafeMode() = change { repo.clearSafeMode() }
 
-    fun setModulesEnabled(enabled: Boolean) = change {
-        val cur = _state.value.zygisk
-        repo.saveZygiskConfig(cur.copy(modulesEnabled = enabled, enabled = if (enabled) cur.enabled else false))
+    fun setModulesEnabled(enabled: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update {
+                val cur = it.zygisk
+                it.copy(zygisk = cur.copy(modulesEnabled = enabled, enabled = if (enabled) cur.enabled else false))
+            }
+            return
+        }
+        change {
+            val cur = _state.value.zygisk
+            repo.saveZygiskConfig(cur.copy(modulesEnabled = enabled, enabled = if (enabled) cur.enabled else false))
+        }
     }
 
-    fun setZygiskEnabled(enabled: Boolean) = change {
-        val cur = _state.value.zygisk
-        repo.saveZygiskConfig(cur.copy(modulesEnabled = cur.modulesEnabled || enabled, enabled = enabled))
+    fun setZygiskEnabled(enabled: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update {
+                val cur = it.zygisk
+                it.copy(zygisk = cur.copy(modulesEnabled = cur.modulesEnabled || enabled, enabled = enabled))
+            }
+            return
+        }
+        change {
+            val cur = _state.value.zygisk
+            repo.saveZygiskConfig(cur.copy(modulesEnabled = cur.modulesEnabled || enabled, enabled = enabled))
+        }
     }
 
-    fun setDefaultUnmount(enabled: Boolean) = change {
-        repo.saveZygiskConfig(_state.value.zygisk.copy(defaultUnmount = enabled))
+    fun setDefaultUnmount(enabled: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(zygisk = it.zygisk.copy(defaultUnmount = enabled)) }
+            return
+        }
+        change {
+            repo.saveZygiskConfig(_state.value.zygisk.copy(defaultUnmount = enabled))
+        }
     }
 
-    fun updateZygiskDenylist(uids: Set<Int>) = change {
-        repo.saveZygiskConfig(_state.value.zygisk.copy(denylist = uids))
+    fun updateZygiskDenylist(uids: Set<Int>) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(zygisk = it.zygisk.copy(denylist = uids)) }
+            return
+        }
+        change {
+            repo.saveZygiskConfig(_state.value.zygisk.copy(denylist = uids))
+        }
     }
 
-    fun updateModuleScope(moduleId: String, uids: Set<Int>) = change {
-        val nextScopes = _state.value.zygisk.scopes.toMutableMap()
-        if (uids.isEmpty()) nextScopes.remove(moduleId) else nextScopes[moduleId] = uids
-        repo.saveZygiskConfig(_state.value.zygisk.copy(scopes = nextScopes))
+    fun updateModuleScope(moduleId: String, uids: Set<Int>) {
+        if (_state.value.isPreview) {
+            _state.update {
+                val nextScopes = it.zygisk.scopes.toMutableMap()
+                if (uids.isEmpty()) nextScopes.remove(moduleId) else nextScopes[moduleId] = uids
+                it.copy(zygisk = it.zygisk.copy(scopes = nextScopes))
+            }
+            return
+        }
+        change {
+            val nextScopes = _state.value.zygisk.scopes.toMutableMap()
+            if (uids.isEmpty()) nextScopes.remove(moduleId) else nextScopes[moduleId] = uids
+            repo.saveZygiskConfig(_state.value.zygisk.copy(scopes = nextScopes))
+        }
     }
 }
 

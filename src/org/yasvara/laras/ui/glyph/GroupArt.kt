@@ -246,6 +246,14 @@ private fun readPentas(context: Context): Pair<List<String>, String?> {
 /** The state line under a card's title. */
 @Composable
 fun SystemGroup.status(facts: HomeFacts, prefs: PrefSnapshot): String = when (this) {
+    SystemGroup.UPDATES -> {
+        val patch = android.os.Build.VERSION.SECURITY_PATCH
+        if (patch.isNotBlank()) {
+            "${stringResource(R.string.pasang_security_patch)} · $patch"
+        } else {
+            stringResource(summary)
+        }
+    }
     SystemGroup.STYLE ->
         facts.shapeTitle?.let { stringResource(R.string.home_style_icons, it) } ?: stringResource(summary)
     SystemGroup.GESTURES -> stringResource(
@@ -308,6 +316,7 @@ val SystemGroup.labelStart: Dp get() = if (this == SystemGroup.STYLE) 124.dp els
 @Composable
 fun BoxScope.GroupArt(group: SystemGroup, facts: HomeFacts, prefs: PrefSnapshot, tone: BadgeTone, t: () -> Float) {
     when (group) {
+        SystemGroup.UPDATES -> UpdatesArt(tone, t)
         SystemGroup.STYLE -> StyleArt(facts, t)
         SystemGroup.GESTURES -> NavArt(facts.navMode, tone, t)
         SystemGroup.SUPERUSER -> GuardsArt(prefs, tone, t)
@@ -405,6 +414,152 @@ private fun BoxScope.StyleArt(facts: HomeFacts, t: () -> Float) {
         modifier = Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 18.dp)
             .graphicsLayer { alpha = stage(t(), 0.4f, 0.4f) },
     )
+}
+
+/**
+ * Android System Update art: live OS & Kernel version pills pop in on the left while a circular
+ * update ring sweeps to completion around a rising update arrow on the right, finishing with a
+ * verified check badge at t = 1.
+ */
+@Composable
+private fun BoxScope.UpdatesArt(tone: BadgeTone, t: () -> Float) {
+    val c = MaterialTheme.colorScheme
+    val osTag = stringResource(R.string.pasang_os_android, android.os.Build.VERSION.RELEASE)
+    val kernelShort = remember {
+        System.getProperty("os.version")
+            .orEmpty()
+            .substringBefore('-')
+            .split('.')
+            .take(2)
+            .filter { it.isNotBlank() }
+            .joinToString(".")
+    }
+    val tags = remember(osTag, kernelShort) {
+        buildList {
+            add(osTag)
+            if (kernelShort.isNotEmpty()) add("Kernel $kernelShort")
+        }
+    }
+
+    // Staggered live version pills (same visual grammar as IntegrityArt)
+    Row(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(start = 18.dp, top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        tags.forEachIndexed { i, label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = tone.content,
+                maxLines = 1,
+                modifier = Modifier
+                    .graphicsLayer {
+                        val s = stage(t(), 0.22f + i * 0.12f, 0.32f)
+                        scaleX = s
+                        scaleY = s
+                        alpha = s
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    }
+                    .background(tone.content.copy(alpha = 0.16f), RoundedCornerShape(11.dp))
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+        }
+    }
+
+    // Iconic Android System Update animated ring + rising arrow + verified check badge
+    Canvas(
+        Modifier
+            .align(Alignment.CenterEnd)
+            .padding(end = 18.dp)
+            .size(72.dp),
+    ) {
+        val p = t()
+        val accent = tone.content
+        val strokeW = 4.5.dp.toPx()
+        val inset = 6.dp.toPx()
+        val ringSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+        val topLeft = Offset(inset, inset)
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+
+        // Soft circular track + subtle filled disc
+        drawCircle(accent.copy(alpha = 0.08f), radius = ringSize.width / 2f, center = Offset(cx, cy))
+        drawArc(
+            color = accent.copy(alpha = 0.18f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = ringSize,
+            style = Stroke(strokeW, cap = StrokeCap.Round),
+        )
+
+        // Sweeping update progress ring (0° -> 360°)
+        val sweepProgress = stage(p, 0f, 0.66f)
+        if (sweepProgress > 0.01f) {
+            drawArc(
+                color = accent,
+                startAngle = -90f,
+                sweepAngle = 360f * sweepProgress,
+                useCenter = false,
+                topLeft = topLeft,
+                size = ringSize,
+                style = Stroke(strokeW, cap = StrokeCap.Round),
+            )
+        }
+
+        // Rising system-update arrow inside the ring (settles cleanly in center)
+        val arrowP = stage(p, 0.12f, 0.48f)
+        val rise = (1f - arrowP) * 9.dp.toPx()
+        val arrowColor = accent.copy(alpha = 0.25f + 0.75f * arrowP)
+        val stemTop = cy - 9.dp.toPx() + rise
+        val stemBot = cy + 6.5.dp.toPx() + rise
+        val arrowStroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val arrow = Path().apply {
+            moveTo(cx, stemBot)
+            lineTo(cx, stemTop)
+            moveTo(cx - 7.dp.toPx(), stemTop + 7.dp.toPx())
+            lineTo(cx, stemTop)
+            lineTo(cx + 7.dp.toPx(), stemTop + 7.dp.toPx())
+        }
+        drawPath(arrow, arrowColor, style = arrowStroke)
+        // Base bar underneath the arrow
+        drawLine(
+            color = accent.copy(alpha = 0.65f * arrowP),
+            start = Offset(cx - 8.dp.toPx(), cy + 11.5.dp.toPx()),
+            end = Offset(cx + 8.dp.toPx(), cy + 11.5.dp.toPx()),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+
+        // Small verified check badge popping onto top-right of the ring when sweep completes
+        val badgeP = stage(p, 0.58f, 0.24f)
+        if (badgeP > 0.01f) {
+            val bx = cx + ringSize.width * 0.36f
+            val by = cy - ringSize.height * 0.36f
+            val br = 10.dp.toPx() * badgeP
+            drawCircle(c.surface, radius = br + 2.dp.toPx(), center = Offset(bx, by))
+            drawCircle(accent, radius = br, center = Offset(bx, by))
+            val checkP = stage(p, 0.70f, 0.30f)
+            if (checkP > 0.01f) {
+                val check = Path().apply {
+                    moveTo(bx - 4.2.dp.toPx(), by + 0.3.dp.toPx())
+                    lineTo(bx - 1.2.dp.toPx(), by + 3.2.dp.toPx())
+                    lineTo(bx + 4.4.dp.toPx(), by - 3.0.dp.toPx())
+                }
+                val pm = PathMeasure().apply { setPath(check, false) }
+                val seg = Path()
+                pm.getSegment(0f, pm.length * checkP, seg, true)
+                drawPath(
+                    seg,
+                    c.surface,
+                    style = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        }
+    }
 }
 
 /** The navigation bar as set: the gesture it answers to, or its buttons arriving. */

@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,17 +61,37 @@ import org.yasvara.laras.data.theme.ThemeKey
 import org.yasvara.laras.ui.LarasViewModel
 import org.yasvara.laras.ui.components.CheckSwitch
 import org.yasvara.laras.ui.components.LarasSurfaces
+import org.yasvara.laras.ui.components.LarasUiPreview
 import org.yasvara.laras.ui.components.groupedShape
 
-/** Lab: the Advanced gate, and on userdebug/eng builds the on-demand debug & test tools. */
+/** Lab: the Advanced gate, and on userdebug/eng or debuggable builds the on-demand debug & test tools. */
 @Composable
 fun LabSection(prefs: PrefSnapshot, editor: PrefEditor, viewModel: LarasViewModel) {
+    val context = LocalContext.current
     val advanced = prefs[Prefs.larasAdvanced]
+    val appDebuggable = remember(context) { LarasUiPreview.isDebuggable(context) }
+    val showSystemDebug = advanced && DebugProfileController.isAvailable
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         AdvancedGate(prefs, editor)
-        if (advanced && DebugProfileController.isAvailable) {
+        if (showSystemDebug) {
             DebugProfilingTools()
-            ThemeTestTools(prefs, viewModel)
+        }
+        if (appDebuggable || showSystemDebug) {
+            Text(
+                stringResource(R.string.lab_debug_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+            )
+            val totalTools = (if (appDebuggable) 1 else 0) + (if (showSystemDebug) 2 else 0)
+            var nextIndex = 0
+            if (appDebuggable) {
+                UiPreviewToggleRow(index = nextIndex++, count = totalTools)
+            }
+            if (showSystemDebug) {
+                ThemeTestTools(prefs, viewModel, startIndex = nextIndex, totalCount = totalTools)
+            }
         }
     }
 }
@@ -144,10 +166,12 @@ private fun DebugSwitchRow(
     index: Int,
     count: Int,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(shape = groupedShape(index, count), color = LarasSurfaces.card) {
         Row(
-            Modifier.fillMaxWidth()
+            modifier
+                .fillMaxWidth()
                 .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
                 .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -163,6 +187,21 @@ private fun DebugSwitchRow(
             CheckSwitch(checked)
         }
     }
+}
+
+@Composable
+private fun UiPreviewToggleRow(index: Int, count: Int) {
+    val context = LocalContext.current
+    val enabled by LarasUiPreview.enabled.collectAsStateWithLifecycle()
+    DebugSwitchRow(
+        title = stringResource(R.string.lab_ui_preview),
+        summary = stringResource(R.string.lab_ui_preview_summary),
+        checked = enabled,
+        index = index,
+        count = count,
+        onCheckedChange = { on -> LarasUiPreview.setEnabled(context, on) },
+        modifier = Modifier.testTag("lab_ui_preview_toggle"),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -230,7 +269,7 @@ private fun AdvancedGate(prefs: PrefSnapshot, editor: PrefEditor) {
  * one atomic write, the SystemUI reveal from the tapped row, and a single undo.
  */
 @Composable
-private fun ThemeTestTools(prefs: PrefSnapshot, viewModel: LarasViewModel) {
+private fun ThemeTestTools(prefs: PrefSnapshot, viewModel: LarasViewModel, startIndex: Int, totalCount: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val awaitRedraw: suspend () -> Unit = {
@@ -248,13 +287,7 @@ private fun ThemeTestTools(prefs: PrefSnapshot, viewModel: LarasViewModel) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    Text(
-        stringResource(R.string.lab_debug_title),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
-    ToolRow(R.string.lab_theme_test, R.string.lab_theme_test_summary, 0, 2) { at ->
+    ToolRow(R.string.lab_theme_test, R.string.lab_theme_test_summary, startIndex, totalCount) { at ->
         scope.launch {
             val battery = prefs[Prefs.batteryStyle]
             val next = BatteryStyle.entries[(battery.ordinal + 1) % BatteryStyle.entries.size]
@@ -273,7 +306,7 @@ private fun ThemeTestTools(prefs: PrefSnapshot, viewModel: LarasViewModel) {
             report(viewModel.themes.apply(change, at.x, at.y, false, awaitRedraw))
         }
     }
-    ToolRow(R.string.lab_theme_undo, R.string.lab_theme_undo_summary, 1, 2) { at ->
+    ToolRow(R.string.lab_theme_undo, R.string.lab_theme_undo_summary, startIndex + 1, totalCount) { at ->
         scope.launch { report(viewModel.themes.undo(at.x, at.y, false, awaitRedraw)) }
     }
 }

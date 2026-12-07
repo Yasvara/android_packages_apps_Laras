@@ -25,6 +25,8 @@ import org.yasvara.laras.data.updates.UpdateEvent
 import org.yasvara.laras.data.updates.UpdatePolicy
 import org.yasvara.laras.data.updates.UpdatePolicyRepository
 import org.yasvara.laras.data.updates.VaultEntry
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewUpdatesUi
 
 enum class UpdateFilter { ALL, PAUSED, DELAYED, ASK }
 
@@ -35,6 +37,7 @@ data class AppUpdatesUi(
     val apps: List<UpdateApp> = emptyList(),
     val query: String = "",
     val filter: UpdateFilter = UpdateFilter.ALL,
+    val isPreview: Boolean = false,
 ) {
     val visible: List<UpdateApp>
         get() = apps.filter { app ->
@@ -109,6 +112,9 @@ class AppUpdatesViewModel(app: Application) : AndroidViewModel(app) {
                 app.registerReceiver(resultReceiver, filter)
             }
         }
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { load(includeCore) }
+        }
     }
 
     override fun onCleared() {
@@ -118,10 +124,20 @@ class AppUpdatesViewModel(app: Application) : AndroidViewModel(app) {
     fun load(includeCore: Boolean) {
         this.includeCore = includeCore
         viewModelScope.launch {
+            if (!repository.available) {
+                if (LarasUiPreview.isActive(getApplication())) {
+                    _state.update { cur ->
+                        previewUpdatesUi().copy(query = cur.query, filter = cur.filter, isPreview = true)
+                    }
+                } else {
+                    _state.update { it.copy(loading = false, available = false, apps = emptyList(), vaultBytes = 0, isPreview = false) }
+                }
+                return@launch
+            }
             val apps = repository.apps(includeCore)
             val bytes = withContext(Dispatchers.IO) { repository.vaultBytes() }
             _state.update {
-                it.copy(loading = false, available = repository.available, apps = apps, vaultBytes = bytes)
+                it.copy(loading = false, available = true, apps = apps, vaultBytes = bytes, isPreview = false)
             }
         }
     }
@@ -131,6 +147,15 @@ class AppUpdatesViewModel(app: Application) : AndroidViewModel(app) {
     fun setFilter(filter: UpdateFilter) = _state.update { it.copy(filter = filter) }
 
     fun setPolicy(pkg: String, policy: UpdatePolicy, delayDays: Int) {
+        if (_state.value.isPreview) {
+            _state.update { ui ->
+                ui.copy(apps = ui.apps.map {
+                    if (it.packageName != pkg) it
+                    else it.copy(policy = policy, delayDays = if (policy == UpdatePolicy.DELAY) delayDays else 0)
+                })
+            }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             if (!repository.set(pkg, policy, delayDays)) return@launch
             _state.update { ui ->

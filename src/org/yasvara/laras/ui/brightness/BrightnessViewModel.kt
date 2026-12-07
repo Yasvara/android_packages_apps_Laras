@@ -44,6 +44,8 @@ import org.yasvara.laras.data.brightness.KEY_SUN
 import org.yasvara.laras.data.brightness.KEY_SUN_LUX
 import org.yasvara.laras.data.brightness.KEY_THERMAL_GUARD
 import org.yasvara.laras.data.brightness.SunMode
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewBrightnessCurve
 
 /** The auto curve, lux strictly increasing and nits in the framework's panel scale. */
 class BrightnessCurve(val lux: FloatArray, val nits: FloatArray) {
@@ -71,6 +73,7 @@ data class BrightnessUi(
     val settings: BrightnessSettings = BrightnessSettings(),
     val curve: BrightnessCurve? = null,
     val defaultCurve: BrightnessCurve? = null,
+    val isPreviewCurve: Boolean = false,
 ) {
     val curveEdited: Boolean get() = curve != null && defaultCurve != null && !curve.sameAs(defaultCurve)
 }
@@ -113,7 +116,9 @@ class BrightnessViewModel(app: Application) : AndroidViewModel(app) {
                 resolver.registerContentObserver(Settings.Secure.getUriFor(key), false, observer)
             }
         }
-        refresh()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { refresh() }
+        }
     }
 
     override fun onCleared() {
@@ -122,12 +127,23 @@ class BrightnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         viewModelScope.launch {
+            val prev = _state.value
             val ui = withContext(Dispatchers.IO) {
+                val liveCurve = readCurve(default = false)
+                val liveDefault = readCurve(default = true)
+                val usePreview = liveCurve == null && LarasUiPreview.isActive(getApplication())
+                val sampleDefault = if (usePreview) previewBrightnessCurve() else liveDefault
+                val sampleCurve = if (usePreview) {
+                    if (prev.isPreviewCurve && prev.curve != null) prev.curve else sampleDefault
+                } else {
+                    liveCurve
+                }
                 BrightnessUi(
                     loaded = true,
                     settings = BrightnessSettings.read(resolver),
-                    curve = readCurve(default = false),
-                    defaultCurve = readCurve(default = true),
+                    curve = sampleCurve,
+                    defaultCurve = sampleDefault,
+                    isPreviewCurve = usePreview,
                 )
             }
             // A write still in flight wins over what was read before it landed.
@@ -174,6 +190,10 @@ class BrightnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Stores the curve for this user; null goes back to the panel's own curve. */
     fun setCurve(curve: BrightnessCurve?) {
+        if (_state.value.isPreviewCurve) {
+            _state.update { it.copy(curve = curve ?: it.defaultCurve) }
+            return
+        }
         viewModelScope.launch {
             writes.withLock {
                 _state.update { it.copy(curve = curve ?: it.defaultCurve) }

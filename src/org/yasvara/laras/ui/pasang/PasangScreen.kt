@@ -4,6 +4,7 @@
  */
 package org.yasvara.laras.ui.pasang
 
+import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,7 +12,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Warning
@@ -53,25 +58,35 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.Locale
 import org.yasvara.laras.R
 import org.yasvara.laras.data.pasang.PasangPlan
 import org.yasvara.laras.data.pasang.PasangSlotInfo
 import org.yasvara.laras.data.pasang.PasangStatus
 import org.yasvara.laras.ui.components.CheckSwitch
+import org.yasvara.laras.ui.components.LarasBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
 import org.yasvara.laras.ui.components.LarasSectionHeader
+import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSpacing
+import org.yasvara.laras.ui.components.LarasSurfaces
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.screens.Page
-import java.util.Locale
 
 private fun formatSpeed(bps: Long): String {
     if (bps <= 0L) return "…"
@@ -94,7 +109,7 @@ fun PasangScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var devExpanded by rememberSaveable { mutableStateOf(state.isDebuggableBuild) }
+    var devExpanded by rememberSaveable { mutableStateOf(false) }
 
     val zipPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -107,46 +122,47 @@ fun PasangScreen(
         if (uri != null) viewModel.onPickKernelUri(uri)
     }
 
-    Page(stringResource(R.string.pasang_title), onBack) {
+    Page(
+        title = stringResource(R.string.pasang_title),
+        onBack = onBack,
+        actions = {
+            IconButton(
+                onClick = viewModel::refresh,
+                enabled = !state.loading,
+                modifier = Modifier.testTag("pasang_refresh"),
+            ) {
+                if (state.loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.pasang_refresh),
+                    )
+                }
+            }
+        },
+    ) {
+        if (state.isPreview) {
+            item(key = "ui_preview") {
+                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+            }
+        }
+
         // 1. Hero System & Slot Status Card
         item(key = "hero") {
-            SystemStatusHeroCard(
-                state = state,
-                onRefresh = viewModel::refresh,
-            )
+            SystemStatusHeroCard(state = state)
         }
 
         if (!state.daemonAvailable) {
             item(key = "unavailable") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        Text(
-                            stringResource(R.string.pasang_service_unavailable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
+                DaemonUnavailableCard()
             }
         }
 
         // 2. Active OTA Progress OR Reboot-Ready Banner
         if (state.status.busy || state.status.rebootRequired || state.status.phase == "error" || state.slotInfo.pendingSlotSwitch) {
             item(key = "progress") {
-                Spacer(Modifier.height(LarasSpacing.GroupGap))
+                Spacer(Modifier.height(4.dp))
                 OtaProgressCard(
                     status = state.status,
                     slotInfo = state.slotInfo,
@@ -169,6 +185,7 @@ fun PasangScreen(
             )
         }
 
+        // 4. Kernel Package Section
         item(key = "kernel-header") {
             LarasSectionHeader(stringResource(R.string.pasang_kernel_section))
         }
@@ -178,13 +195,20 @@ fun PasangScreen(
                 onPick = { kernelPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 onFlash = viewModel::flashKernel,
             )
+            if (state.kernelPackage == null && state.kernelError == null) {
+                Text(
+                    text = stringResource(R.string.pasang_kernel_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
         }
 
         if (state.message != null) {
             item(key = "msg") {
-                Spacer(Modifier.height(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = LarasShapes.Inset,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -198,13 +222,13 @@ fun PasangScreen(
             }
         }
 
-        // 4. Developer & Debug Options (strictly hidden on production user builds)
+        // 5. Developer & Debug Options (strictly hidden on production user builds)
         if (state.isDevVisible) {
             item(key = "dev-header") {
-                Spacer(Modifier.height(LarasSpacing.GroupGap))
+                Spacer(Modifier.height(4.dp))
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = LarasShapes.Card,
+                    color = LarasSurfaces.card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateContentSize(),
@@ -213,19 +237,31 @@ fun PasangScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .clip(LarasShapes.Card)
+                                .testTag("pasang_dev_toggle")
                                 .clickable { devExpanded = !devExpanded }
-                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                Icons.Rounded.DeveloperMode,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.DeveloperMode,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                             Text(
                                 stringResource(R.string.pasang_dev_section),
                                 style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f),
                             )
                             Icon(
@@ -256,7 +292,7 @@ fun PasangScreen(
                                 // Manual Clean OverlayFS Now row
                                 Surface(
                                     shape = groupedShape(idx++, devRowCount),
-                                    color = MaterialTheme.colorScheme.surfaceBright,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Row(
@@ -347,25 +383,29 @@ fun PasangScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SystemStatusHeroCard(
-    state: PasangUiState,
-    onRefresh: () -> Unit,
-) {
+private fun SystemStatusHeroCard(state: PasangUiState) {
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
     val slot = state.slotInfo
     val usedFrac = if (slot.superTotalBytes > 0L) {
         (slot.superUsedBytes.toDouble() / slot.superTotalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
     } else 0f
 
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.fillMaxWidth(),
+    val osHeadline = if (state.buildDisplay.startsWith("Yasvara", ignoreCase = true)) {
+        state.buildDisplay.substringBefore(" · ")
+    } else {
+        stringResource(R.string.pasang_os_android, Build.VERSION.RELEASE)
+    }
+
+    LarasHeroSurface(
+        containerColor = scheme.primaryContainer,
+        contentColor = scheme.onPrimaryContainer,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -374,58 +414,70 @@ private fun SystemStatusHeroCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = scheme.surface.copy(alpha = 0.44f),
                     modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.SystemUpdate,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(12.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
-                Column(Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
-                        text = state.buildDisplay,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = osHeadline,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 2,
+                        color = scheme.onPrimaryContainer,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.pasang_hero_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        text = state.buildDisplay,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onRefresh, enabled = !state.loading) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.pasang_refresh),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+                LarasBadge(
+                    text = if (state.daemonAvailable) {
+                        stringResource(R.string.pasang_slot_label, slot.activeSlotLetter)
+                    } else {
+                        stringResource(R.string.pasang_badge_offline)
+                    },
+                    containerColor = if (state.daemonAvailable) scheme.primary else scheme.onPrimaryContainer.copy(alpha = 0.16f),
+                    contentColor = if (state.daemonAvailable) scheme.onPrimary else scheme.onPrimaryContainer,
+                )
             }
 
-            Row(
-                Modifier.fillMaxWidth(),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MetricChip(
-                    icon = Icons.Rounded.Memory,
-                    label = stringResource(R.string.pasang_slot_label, slot.activeSlotLetter),
-                    modifier = Modifier.weight(1f),
-                )
-                MetricChip(
-                    icon = Icons.Rounded.Bolt,
-                    label = if (slot.mergeStatus == "none") {
-                        stringResource(R.string.pasang_merge_ready)
-                    } else {
-                        stringResource(R.string.pasang_merge_busy, slot.mergeStatus)
-                    },
-                    modifier = Modifier.weight(1.4f),
-                )
+                if (state.securityPatch.isNotBlank()) {
+                    HeroSpecPill(
+                        icon = Icons.Rounded.Security,
+                        label = "${stringResource(R.string.pasang_security_patch)} · ${state.securityPatch}",
+                    )
+                }
+                if (state.daemonAvailable) {
+                    HeroSpecPill(
+                        icon = Icons.Rounded.Bolt,
+                        label = if (slot.mergeStatus == "none") {
+                            stringResource(R.string.pasang_merge_ready)
+                        } else {
+                            stringResource(R.string.pasang_merge_busy, slot.mergeStatus)
+                        },
+                    )
+                }
             }
 
             if (slot.superTotalBytes > 0L) {
@@ -437,7 +489,7 @@ private fun SystemStatusHeroCard(
                         Text(
                             stringResource(R.string.pasang_super_space),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = scheme.onPrimaryContainer,
                         )
                         Text(
                             stringResource(
@@ -446,15 +498,15 @@ private fun SystemStatusHeroCard(
                                 Formatter.formatShortFileSize(context, slot.superTotalBytes),
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
                     }
                     LinearProgressIndicator(
                         progress = { usedFrac },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(7.dp),
                         strokeCap = StrokeCap.Round,
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
+                        color = scheme.primary,
+                        trackColor = scheme.onPrimaryContainer.copy(alpha = 0.16f),
                     )
                 }
             }
@@ -463,33 +515,74 @@ private fun SystemStatusHeroCard(
 }
 
 @Composable
-private fun MetricChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun HeroSpecPill(
+    icon: ImageVector,
     label: String,
-    modifier: Modifier = Modifier,
 ) {
+    val fg = MaterialTheme.colorScheme.onPrimaryContainer
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-        modifier = modifier,
+        shape = LarasShapes.Pill,
+        color = fg.copy(alpha = 0.11f),
+        contentColor = fg,
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
+            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = fg.copy(alpha = 0.9f))
             Text(
-                label,
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun DaemonUnavailableCard() {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = LarasShapes.Card,
+        color = scheme.errorContainer.copy(alpha = 0.78f),
+        contentColor = scheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = scheme.onErrorContainer.copy(alpha = 0.14f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = scheme.onErrorContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.pasang_service_unavailable),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onErrorContainer,
+                )
+                Text(
+                    stringResource(R.string.pasang_service_unavailable_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onErrorContainer.copy(alpha = 0.85f),
+                )
+            }
         }
     }
 }
@@ -506,16 +599,16 @@ private fun OtaProgressCard(
     val isError = status.phase == "error"
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = LarasShapes.Card,
         color = when {
             isError -> MaterialTheme.colorScheme.errorContainer
             readyToReboot -> MaterialTheme.colorScheme.tertiaryContainer
-            else -> MaterialTheme.colorScheme.surfaceBright
+            else -> LarasSurfaces.card
         },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val phaseText = when (status.phase) {
@@ -620,7 +713,7 @@ private fun OtaProgressCard(
                 )
                 Button(
                     onClick = onReboot,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("pasang_reboot_now"),
                 ) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -638,37 +731,47 @@ private fun LocalPackageCard(
     onAnalyze: () -> Unit,
     onInstall: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
+        shape = LarasShapes.Card,
+        color = LarasSurfaces.card,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Icon(
-                    Icons.Rounded.FolderOpen,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Column(Modifier.weight(1f)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = scheme.primaryContainer,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = state.selectedLabel ?: stringResource(R.string.pasang_pick_zip),
+                        text = state.selectedLabel ?: stringResource(R.string.pasang_local_card_title),
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = state.selectedPath ?: stringResource(R.string.pasang_pick_zip_summary),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -693,7 +796,8 @@ private fun LocalPackageCard(
                 FilledTonalButton(
                     onClick = onPick,
                     enabled = !state.status.busy && !state.planning && state.daemonAvailable,
-                    modifier = Modifier.weight(1f),
+                    shape = LarasShapes.Pill,
+                    modifier = Modifier.weight(1f).testTag("pasang_pick_zip"),
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -703,7 +807,8 @@ private fun LocalPackageCard(
                     Button(
                         onClick = onInstall,
                         enabled = !state.status.busy && !state.planning && state.daemonAvailable,
-                        modifier = Modifier.weight(1f),
+                        shape = LarasShapes.Pill,
+                        modifier = Modifier.weight(1f).testTag("pasang_install_now"),
                     ) {
                         Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -713,6 +818,7 @@ private fun LocalPackageCard(
                     OutlinedButton(
                         onClick = onAnalyze,
                         enabled = !state.status.busy && !state.planning && state.daemonAvailable,
+                        shape = LarasShapes.Pill,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.pasang_analyze_action))
@@ -729,42 +835,47 @@ private fun KernelPackageCard(
     onPick: () -> Unit,
     onFlash: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val pkg = state.kernelPackage
     val idle = !state.status.busy && !state.kernelPlanning && state.daemonAvailable
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
+        shape = LarasShapes.Card,
+        color = LarasSurfaces.card,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    color = scheme.tertiaryContainer,
+                    modifier = Modifier.size(44.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.Memory,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(10.dp).size(24.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Memory,
+                            contentDescription = null,
+                            tint = scheme.onTertiaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         stringResource(R.string.pasang_kernel_running),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        state.runningKernel,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
+                        text = state.runningKernel,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -772,8 +883,8 @@ private fun KernelPackageCard(
 
             if (pkg != null) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                    shape = LarasShapes.Inset,
+                    color = scheme.tertiaryContainer.copy(alpha = 0.6f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -784,31 +895,31 @@ private fun KernelPackageCard(
                             listOf(pkg.name, pkg.codename).filter { it.isNotEmpty() }.joinToString(" · "),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = scheme.onTertiaryContainer,
                         )
                         Text(
                             pkg.release,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = scheme.onTertiaryContainer,
                         )
                         Text(
                             listOf(pkg.compilerShort, pkg.date, pkg.maintainer)
                                 .filter { it.isNotEmpty() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                            color = scheme.onTertiaryContainer.copy(alpha = 0.8f),
                         )
                         if (pkg.partitions.isNotEmpty()) {
                             Text(
                                 pkg.partitions.joinToString("  "),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
+                                color = scheme.onTertiaryContainer.copy(alpha = 0.7f),
                             )
                         }
                         if (pkg.isRunning) {
                             Text(
                                 stringResource(R.string.pasang_kernel_same),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.tertiary,
+                                color = scheme.tertiary,
                             )
                         }
                     }
@@ -832,7 +943,8 @@ private fun KernelPackageCard(
                 FilledTonalButton(
                     onClick = onPick,
                     enabled = idle,
-                    modifier = Modifier.weight(1f),
+                    shape = LarasShapes.Pill,
+                    modifier = Modifier.weight(1f).testTag("pasang_pick_kernel"),
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -843,20 +955,14 @@ private fun KernelPackageCard(
                     Button(
                         onClick = onFlash,
                         enabled = idle,
-                        modifier = Modifier.weight(1f),
+                        shape = LarasShapes.Pill,
+                        modifier = Modifier.weight(1f).testTag("pasang_flash_kernel"),
                     ) {
                         Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.pasang_kernel_flash))
                     }
                 }
-            }
-            if (pkg == null && state.kernelError == null) {
-                Text(
-                    stringResource(R.string.pasang_kernel_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -867,7 +973,7 @@ private fun PlanSummaryBox(plan: PasangPlan) {
     val context = LocalContext.current
     if (plan.error.isNotEmpty()) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = LarasShapes.Inset,
             color = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -892,7 +998,7 @@ private fun PlanSummaryBox(plan: PasangPlan) {
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = LarasShapes.Inset,
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -961,12 +1067,12 @@ private fun DevSwitchRow(
     title: String,
     summary: String,
     checked: Boolean,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
     onToggle: (Boolean) -> Unit,
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceBright,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

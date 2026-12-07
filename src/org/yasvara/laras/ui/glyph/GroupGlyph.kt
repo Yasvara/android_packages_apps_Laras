@@ -58,6 +58,7 @@ fun GroupGlyph(group: SystemGroup, color: Color, modifier: Modifier = Modifier, 
 
 /** Draws [group]'s glyph at progress [t] on a 24×24 grid, like a Material icon. */
 private fun DrawScope.drawGlyph(group: SystemGroup, t: Float, color: Color) = when (group) {
+    SystemGroup.UPDATES -> systemUpdate(t, color)
     SystemGroup.STYLE -> palette(t, color)
     SystemGroup.DISPLAY -> sun(t, color)
     SystemGroup.SOUND -> speaker(t, color)
@@ -94,8 +95,28 @@ private fun DrawScope.waves(t: Float, color: Color) {
 private fun DrawScope.edge(t: Float, color: Color) {
     drawRoundRect(color, Offset(2.5f, 6f), Size(19f, 12f), CornerRadius(4f), style = Line)
     val s = ((t - 0.2f) / 0.6f).coerceIn(0f, 1f)
-    drawLine(color, Offset(5.5f, 9.5f + (1f - s) * 5f), Offset(5.5f, 14.5f), 3f, StrokeCap.Round)
-    drawCircle(color, 2.2f * s, Offset(16.5f, 12f))
+    drawLine(color, Offset(6f, 9.5f + (1f - s) * 5f), Offset(6f, 14.5f), 2.2f, StrokeCap.Round)
+    if (s > 0.05f) {
+        drawCircle(color, 2.3f * s, Offset(16f, 12f), style = Line)
+    }
+}
+
+/** System update: phone frame with a downward update arrow settling neatly into place. */
+private fun DrawScope.systemUpdate(t: Float, color: Color) {
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(5.5f, 2.8f),
+        size = Size(13f, 18.4f),
+        cornerRadius = CornerRadius(3f),
+        style = Line,
+    )
+    val drop = (1f - t) * 3.2f
+    val yTop = 7.4f - drop
+    val yTip = 15.2f - drop
+    drawLine(color, Offset(12f, yTop), Offset(12f, yTip), 2f, StrokeCap.Round)
+    drawLine(color, Offset(9.2f, yTip - 2.8f), Offset(12f, yTip), 2f, StrokeCap.Round)
+    drawLine(color, Offset(14.8f, yTip - 2.8f), Offset(12f, yTip), 2f, StrokeCap.Round)
+    drawLine(color, Offset(9.5f, 18.2f), Offset(14.5f, 18.2f), 2f, StrokeCap.Round)
 }
 
 private val Line = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -104,55 +125,57 @@ private const val DEG = (PI / 180).toFloat()
 /** A small window rises out of the screen and settles in its corner (Layang). */
 private fun DrawScope.floating(t: Float, color: Color) {
     drawRoundRect(
-        color, topLeft = Offset(3f, 5f), size = androidx.compose.ui.geometry.Size(18f, 14f),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f), style = Line,
+        color, topLeft = Offset(3f, 5f), size = Size(18f, 14f),
+        cornerRadius = CornerRadius(3f), style = Line,
     )
-    val rise = (1f - t) * 4f
+    val rise = (1f - t) * 3.5f
     drawRoundRect(
-        color, topLeft = Offset(11f, 11f - rise),
-        size = androidx.compose.ui.geometry.Size(8f, 6f),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f),
+        color, topLeft = Offset(11.5f, 11f - rise),
+        size = Size(7f, 5.5f),
+        cornerRadius = CornerRadius(1.6f),
+        style = Line,
     )
 }
 
-/** Three swatches make one full turn, as if mixing colours. */
+/** Three monoline rings make one full turn, as if mixing colours. */
 private fun DrawScope.palette(t: Float, color: Color) {
-    val pulse = 1f + 0.18f * sin(PI.toFloat() * t)
-    listOf(1f, 0.7f, 0.45f).forEachIndexed { i, alpha ->
+    val pulse = 1f + 0.14f * sin(PI.toFloat() * t)
+    listOf(1f, 0.78f, 0.56f).forEachIndexed { i, alpha ->
         val angle = (t * 360f + i * 120f - 90f) * DEG
-        val c = Offset(12f + 5f * cos(angle), 12f + 5f * sin(angle))
-        drawCircle(color.copy(alpha = alpha), radius = 3.6f * pulse, center = c)
+        val c = Offset(12f + 5.2f * cos(angle), 12f + 5.2f * sin(angle))
+        drawCircle(color.copy(alpha = alpha), radius = 3.2f * pulse, center = c, style = Line)
     }
 }
 
 /** The rays grow out one after another while the sun settles its rotation. */
 private fun DrawScope.sun(t: Float, color: Color) {
     val center = Offset(12f, 12f)
-    drawCircle(color, radius = 4f, center = center)
+    drawCircle(color, radius = 4f, center = center, style = Line)
     rotate(degrees = (1f - t) * -45f, pivot = center) {
         repeat(8) { i ->
             val grow = stagger(t, i, 8)
             if (grow <= 0f) return@repeat
             val a = i * 45f * DEG
             val dir = Offset(cos(a), sin(a))
-            drawLine(color, center + dir * 7f, center + dir * (7f + 2.6f * grow), 2f, StrokeCap.Round)
+            drawLine(color, center + dir * 7.2f, center + dir * (7.2f + 2.4f * grow), 2f, StrokeCap.Round)
         }
     }
 }
 
-/** The speaker nudges and its waves arrive one by one. */
+/** The monoline speaker nudges and its waves arrive one by one. */
 private fun DrawScope.speaker(t: Float, color: Color) {
-    val shake = sin(t * 6f * PI.toFloat()) * (1f - t) * 0.8f
+    val shake = sin(t * 6f * PI.toFloat()) * (1f - t) * 0.7f
     translate(left = shake) {
         drawPath(
             Path().apply {
-                moveTo(3f, 9f); lineTo(7f, 9f); lineTo(12f, 4.5f); lineTo(12f, 19.5f)
-                lineTo(7f, 15f); lineTo(3f, 15f); close()
+                moveTo(3.5f, 9.2f); lineTo(7.2f, 9.2f); lineTo(11.8f, 5.2f); lineTo(11.8f, 18.8f)
+                lineTo(7.2f, 14.8f); lineTo(3.5f, 14.8f); close()
             },
             color,
+            style = Line,
         )
     }
-    listOf(4f, 7.5f).forEachIndexed { i, r ->
+    listOf(4.2f, 7.6f).forEachIndexed { i, r ->
         val a = stagger(t, i, 2)
         if (a <= 0f) return@forEachIndexed
         drawArc(
@@ -164,19 +187,23 @@ private fun DrawScope.speaker(t: Float, color: Color) {
 
 /** A fingertip swipes up the screen and leaves a trail. */
 private fun DrawScope.swipe(t: Float, color: Color) {
-    drawRoundRect(color, Offset(6f, 2f), Size(12f, 20f), CornerRadius(3f), style = Line)
-    val y = 17f - 10f * t
-    drawLine(color.copy(alpha = 0.35f), Offset(12f, 17f), Offset(12f, y), 2f, StrokeCap.Round)
-    drawCircle(color, radius = 2.2f, center = Offset(12f, y))
+    drawRoundRect(color, Offset(6f, 2.5f), Size(12f, 19f), CornerRadius(3f), style = Line)
+    val y = 16.5f - 8.5f * t
+    drawLine(color.copy(alpha = 0.45f), Offset(12f, 16.5f), Offset(12f, y + 2.2f), 2f, StrokeCap.Round)
+    drawCircle(color, radius = 2.1f, center = Offset(12f, y), style = Line)
 }
 
-/** The cell fills up, as if charging. */
+/** Monoline battery outline with rising charge level lines. */
 private fun DrawScope.battery(t: Float, color: Color) {
-    drawRoundRect(color, Offset(10f, 2f), Size(4f, 2.5f), CornerRadius(0.8f))
-    drawRoundRect(color, Offset(7f, 4f), Size(10f, 18f), CornerRadius(2.5f), style = Line)
-    val level = 0.2f + 0.7f * t
-    val h = 14f * level
-    drawRoundRect(color, Offset(9f, 20f - h), Size(6f, h), CornerRadius(1f))
+    drawLine(color, Offset(10f, 2.5f), Offset(14f, 2.5f), 2f, StrokeCap.Round)
+    drawRoundRect(color, Offset(7f, 5f), Size(10f, 16.5f), CornerRadius(2.6f), style = Line)
+    val levels = listOf(18f, 14.5f, 11f)
+    levels.forEachIndexed { i, y ->
+        val a = stagger(t, i, levels.size)
+        if (a > 0f) {
+            drawLine(color.copy(alpha = a), Offset(10f, y), Offset(14f, y), 2f, StrokeCap.Round)
+        }
+    }
 }
 
 /** The eye blinks halfway through and glances around. */
@@ -184,15 +211,15 @@ private fun DrawScope.eye(t: Float, color: Color) {
     val blink = sin(PI.toFloat() * ((t - 0.3f) / 0.35f).coerceIn(0f, 1f))
     val open = 1f - 0.92f * blink
     val lid = Path().apply {
-        moveTo(2f, 12f)
-        quadraticTo(12f, 12f - 9f * open, 22f, 12f)
-        quadraticTo(12f, 12f + 9f * open, 2f, 12f)
+        moveTo(2.5f, 12f)
+        quadraticTo(12f, 12f - 8.5f * open, 21.5f, 12f)
+        quadraticTo(12f, 12f + 8.5f * open, 2.5f, 12f)
         close()
     }
     drawPath(lid, color, style = Line)
     clipPath(lid) {
         val glance = sin(2f * PI.toFloat() * t) * (1f - t) * 2f
-        drawCircle(color, radius = 3.4f, center = Offset(12f + glance, 12f))
+        drawCircle(color, radius = 2.8f, center = Offset(12f + glance, 12f), style = Line)
     }
 }
 
@@ -213,14 +240,11 @@ private fun DrawScope.shield(t: Float, color: Color) {
     }
 }
 
-/** Four tiles pop in and the last one turns, like an app being picked up. */
 /** A key turns a quarter as it "unlocks", its bit swinging into place. */
 private fun DrawScope.key(t: Float, color: Color) {
     val center = Offset(9f, 9f)
     rotate(degrees = (1f - t) * -90f, pivot = center) {
         drawCircle(color, radius = 4.5f, center = center, style = Line)
-        drawCircle(color, radius = 1.6f, center = center)
-        // Shaft and teeth reach out to the lower right.
         drawLine(color, center + Offset(3.2f, 3.2f), Offset(19f, 19f), 2f, StrokeCap.Round)
         val reach = stagger(t, 1, 2)
         if (reach > 0f) {
@@ -230,6 +254,7 @@ private fun DrawScope.key(t: Float, color: Color) {
     }
 }
 
+/** Four monoline rounded tiles pop in and the last one turns. */
 private fun DrawScope.tiles(t: Float, color: Color) {
     repeat(4) { i ->
         val pop = stagger(t, i, 4)
@@ -239,38 +264,31 @@ private fun DrawScope.tiles(t: Float, color: Color) {
         val turn = if (i == 3) 45f * ((t - 0.6f) / 0.4f).coerceIn(0f, 1f) else 0f
         rotate(turn, pivot = center) {
             scale(pop, pivot = center) {
-                drawRoundRect(color, origin, Size(7f, 7f), CornerRadius(2f))
+                drawRoundRect(color, origin, Size(7f, 7f), CornerRadius(2f), style = Line)
             }
         }
     }
 }
 
-/** Bubbles rise out of the liquid. */
+/** Monoline lab flask with clean liquid meniscus line. */
 private fun DrawScope.flask(t: Float, color: Color) {
     val body = Path().apply {
-        moveTo(10f, 3f); lineTo(10f, 9f); lineTo(4.6f, 18.4f)
-        cubicTo(3.9f, 19.7f, 4.8f, 21f, 6.2f, 21f); lineTo(17.8f, 21f)
-        cubicTo(19.2f, 21f, 20.1f, 19.7f, 19.4f, 18.4f); lineTo(14f, 9f); lineTo(14f, 3f)
-    }
-    clipPath(Path().apply { addPath(body); close() }) {
-        drawRect(color.copy(alpha = 0.4f), Offset(0f, 15f), Size(24f, 7f))
+        moveTo(10f, 3.2f); lineTo(10f, 9f); lineTo(4.8f, 18.2f)
+        cubicTo(4.1f, 19.5f, 5f, 20.8f, 6.4f, 20.8f); lineTo(17.6f, 20.8f)
+        cubicTo(19f, 20.8f, 19.9f, 19.5f, 19.2f, 18.2f); lineTo(14f, 9f); lineTo(14f, 3.2f)
     }
     drawPath(body, color, style = Line)
-    drawLine(color, Offset(8.5f, 3f), Offset(15.5f, 3f), 2f, StrokeCap.Round)
-    listOf(10.5f to 0f, 13.5f to 0.2f, 12f to 0.4f).forEach { (x, delay) ->
-        val p = ((t - delay) / 0.6f).coerceIn(0f, 1f)
-        if (p <= 0f || p >= 1f) return@forEach
-        drawCircle(color.copy(alpha = 1f - p), radius = 1.1f, center = Offset(x, 18f - 12f * p))
-    }
+    drawLine(color, Offset(8.5f, 3.2f), Offset(15.5f, 3.2f), 2f, StrokeCap.Round)
+    val levelWidth = 9.4f * t.coerceIn(0.2f, 1f)
+    drawLine(color, Offset(12f - levelWidth / 2f, 15.6f), Offset(12f + levelWidth / 2f, 15.6f), 2f, StrokeCap.Round)
 }
 
-/** A hook drawn down its shank and round its bend, then the barb catches. */
 /** The keyboard's keys light up across the rows, then the spacebar draws in. */
 private fun DrawScope.keys(t: Float, color: Color) {
-    drawRoundRect(color, Offset(2f, 5f), Size(20f, 14f), CornerRadius(2.5f), style = Line)
+    drawRoundRect(color, Offset(2.5f, 5f), Size(19f, 14f), CornerRadius(2.8f), style = Line)
     for (row in 0..1) for (column in 0..3) {
         val a = stagger(t, row * 4 + column, 8)
-        if (a > 0f) drawCircle(color, 1f * a, Offset(6f + column * 4f, 9f + row * 3.2f))
+        if (a > 0f) drawCircle(color.copy(alpha = a), 0.95f, Offset(6.2f + column * 3.85f, 9f + row * 3.2f))
     }
     val bar = ((t - 0.7f) / 0.3f).coerceIn(0f, 1f)
     if (bar > 0f) drawLine(color, Offset(12f - 4f * bar, 15.8f), Offset(12f + 4f * bar, 15.8f), Line.width, StrokeCap.Round)

@@ -19,6 +19,8 @@ import org.yasvara.laras.data.lelap.LelapRepository
 import org.yasvara.laras.data.lelap.Rule
 import org.yasvara.laras.data.lelap.SleepApp
 import org.yasvara.laras.data.lelap.WakeEvent
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewLelapUi
 
 data class LelapUi(
     val available: Boolean = true,
@@ -29,6 +31,7 @@ data class LelapUi(
     val cutsOn: Set<String> = emptySet(),
     /** The framework's reason for refusing the last change. */
     val error: String? = null,
+    val isPreview: Boolean = false,
 )
 
 class LelapViewModel(app: Application) : AndroidViewModel(app) {
@@ -37,26 +40,70 @@ class LelapViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<LelapUi> = _state.asStateFlow()
 
     init {
-        reload()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { reload() }
+        }
     }
 
-    fun setStrict(packageName: String, on: Boolean) =
+    fun setStrict(packageName: String, on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { ui ->
+                ui.copy(apps = ui.apps.map { if (it.packageName == packageName) it.copy(strict = on, asleep = on && it.asleep) else it })
+            }
+            return
+        }
         edit { repository.change(listOf(Rule(LelapRepository.STRICT, packageName)), on) }
+    }
 
-    fun setNoBoot(packageName: String, on: Boolean) =
+    fun setNoBoot(packageName: String, on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { ui ->
+                ui.copy(apps = ui.apps.map { if (it.packageName == packageName) it.copy(noBoot = on) else it })
+            }
+            return
+        }
         edit { repository.change(listOf(Rule(LelapRepository.NOBOOT, packageName)), on) }
+    }
 
-    fun setNoChain(packageName: String, on: Boolean) =
+    fun setNoChain(packageName: String, on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { ui ->
+                ui.copy(apps = ui.apps.map { if (it.packageName == packageName) it.copy(noChain = on) else it })
+            }
+            return
+        }
         edit { repository.change(listOf(Rule(LelapRepository.NOCHAIN, packageName)), on) }
+    }
 
-    fun setNoPush(packageName: String, on: Boolean) =
+    fun setNoPush(packageName: String, on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { ui ->
+                ui.copy(apps = ui.apps.map { if (it.packageName == packageName) it.copy(noPush = on) else it })
+            }
+            return
+        }
         edit { repository.change(listOf(Rule(LelapRepository.PUSH, packageName)), on) }
+    }
 
-    fun setCut(cut: Cut, on: Boolean) = edit { repository.change(cut.rules, on) }
+    fun setCut(cut: Cut, on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { ui ->
+                ui.copy(cutsOn = if (on) ui.cutsOn + cut.id else ui.cutsOn - cut.id)
+            }
+            return
+        }
+        edit { repository.change(cut.rules, on) }
+    }
 
-    fun clearEvents() = edit {
-        repository.clearEvents()
-        null
+    fun clearEvents() {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(events = emptyList()) }
+            return
+        }
+        edit {
+            repository.clearEvents()
+            null
+        }
     }
 
     fun dismissError() = _state.update { it.copy(error = null) }
@@ -70,17 +117,26 @@ class LelapViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun publish(error: String?) {
+        if (!repository.available) {
+            if (LarasUiPreview.isActive(getApplication())) {
+                _state.value = previewLelapUi().copy(isPreview = true)
+            } else {
+                _state.value = LelapUi(available = false, loading = false)
+            }
+            return
+        }
         val stored = repository.allRules()
         val events = repository.events()
         val apps = repository.apps(events)
         _state.update {
             LelapUi(
-                available = repository.available,
+                available = true,
                 loading = false,
                 apps = apps,
                 events = events,
                 cutsOn = LelapCatalog.cuts.filter { stored.containsAll(it.rules) }.mapTo(HashSet()) { it.id },
                 error = error,
+                isPreview = false,
             )
         }
     }

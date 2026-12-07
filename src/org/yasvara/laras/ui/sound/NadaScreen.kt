@@ -115,6 +115,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -123,17 +124,23 @@ import kotlinx.coroutines.withContext
 import org.yasvara.laras.R
 import org.yasvara.laras.data.sound.NadaShortcuts
 import org.yasvara.laras.ui.components.CheckSwitch
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasCollapsibleCard
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
+import org.yasvara.laras.ui.components.LarasUiPreview
 import org.yasvara.laras.ui.components.StatusLine
 import org.yasvara.laras.ui.components.SwitchRow
 import org.yasvara.laras.ui.components.Tone
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
+import org.yasvara.laras.ui.components.previewNadaImpulses
+import org.yasvara.laras.ui.components.previewNadaProfiles
+import org.yasvara.laras.ui.components.previewNadaSchemaText
+import org.yasvara.laras.ui.components.previewNadaState
 import org.yasvara.laras.ui.screens.Page
 
 private const val TAG = "LarasNada"
@@ -174,11 +181,14 @@ private fun engineKeys(v: Map<String, String>) = v.filterKeys { !it.startsWith(N
 fun NadaScreen(onBack: () -> Unit, app: String? = null) {
     val context = LocalContext.current
     val nada = remember { runCatching { Nada.get() }.getOrNull() }
+    val previewEnabled by LarasUiPreview.enabled.collectAsStateWithLifecycle()
+    val isPreview = nada == null && previewEnabled
     var schema by remember { mutableStateOf<Nada.Schema?>(null) }
     val appScopePrefix = remember { runCatching { Nada.SCOPE_APP }.getOrDefault("app:") }
     var scope by remember { mutableStateOf(app?.let { appScopePrefix + it } ?: "spk") }
     var route by remember { mutableStateOf("") }
     var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var previewProfiles by remember { mutableStateOf(previewNadaProfiles()) }
     var impulses by remember { mutableStateOf<List<String>>(emptyList()) }
     var state by remember { mutableStateOf("") }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -190,8 +200,18 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
     val store = remember { context.getSharedPreferences("nada_presets", Context.MODE_PRIVATE) }
     var saved by remember { mutableStateOf(store.all.mapValues { it.value.toString() }.toSortedMap()) }
 
-    LaunchedEffect(nada) {
-        if (nada == null) return@LaunchedEffect
+    LaunchedEffect(nada, isPreview) {
+        if (nada == null) {
+            if (isPreview) {
+                schema = Nada.Schema.parse(previewNadaSchemaText())
+                route = "spk"
+                impulses = previewNadaImpulses()
+                if (app == null && scope !in Nada.ROUTES) scope = "spk"
+            } else {
+                schema = null
+            }
+            return@LaunchedEffect
+        }
         withContext(Dispatchers.IO) {
             runCatching {
                 schema = Nada.Schema.parse(nada.schema)
@@ -201,16 +221,28 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
             }.onFailure { Log.w(TAG, "service", it) }
         }
     }
-    LaunchedEffect(nada, scope) {
-        if (nada == null) return@LaunchedEffect
+    LaunchedEffect(nada, isPreview, scope) {
+        if (nada == null) {
+            if (isPreview) {
+                values = previewProfiles[scope].orEmpty()
+            }
+            return@LaunchedEffect
+        }
         values = withContext(Dispatchers.IO) { runCatching { Nada.decode(nada.getProfile(scope)) }.getOrDefault(emptyMap()) }
         snapshotFlow { values }.drop(1).collectLatest { v ->
             delay(60)
             withContext(Dispatchers.IO) { runCatching { nada.setProfile(scope, Nada.encode(v)) }.onFailure { Log.w(TAG, "set", it) } }
         }
     }
-    LaunchedEffect(nada) {
-        while (nada != null) {
+    LaunchedEffect(nada, isPreview, scope, route, values) {
+        if (nada == null) {
+            if (isPreview) {
+                val activeRoute = scope.takeIf { it in Nada.ROUTES } ?: route.ifEmpty { "spk" }
+                state = previewNadaState(activeRoute, values)
+            }
+            return@LaunchedEffect
+        }
+        while (true) {
             state = withContext(Dispatchers.IO) { runCatching { nada.state }.getOrDefault("") }
             delay(1000)
         }
@@ -225,9 +257,13 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
                 .onFailure { Log.w(TAG, "import", it) }
         }
     }
-    fun set(k: String, v: String) { values = values + (k to v) }
-    fun reset(k: String) { values = values - k }
-    fun apply(spec: String) { values = values.filterKeys { it.startsWith(Nada.DOLBY) } + Nada.decode(spec) }
+    fun updateValues(next: Map<String, String>) {
+        values = next
+        if (isPreview) previewProfiles = previewProfiles + (scope to next)
+    }
+    fun set(k: String, v: String) = updateValues(values + (k to v))
+    fun reset(k: String) = updateValues(values - k)
+    fun apply(spec: String) = updateValues(values.filterKeys { it.startsWith(Nada.DOLBY) } + Nada.decode(spec))
 
     Page(
         title = stringResource(R.string.nada_title),
@@ -269,9 +305,14 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
         },
     ) {
         val s = schema
-        if (nada == null || s == null) {
+        if ((nada == null && !isPreview) || s == null) {
             item { Text(stringResource(R.string.nada_unavailable), Modifier.padding(20.dp)) }
             return@Page
+        }
+        if (isPreview) {
+            item(key = "ui_preview") {
+                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+            }
         }
         val master = (values["on"]?.toFloatOrNull() ?: 0f) != 0f
         item(key = "master") {
@@ -577,60 +618,52 @@ private fun MasterCard(
         }
     }
 
-    Surface(
-        shape = LarasShapes.Hero,
-        color = container,
+    LarasHeroSurface(
+        containerColor = container,
         contentColor = content,
-        modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            LarasHeroBackdrop(
-                kind = HeroBackdropKind.NADA_AUDIO,
-                modifier = Modifier.matchParentSize(),
-                color = content,
-                alpha = if (on) 0.22f else 0.10f,
-                animated = on,
-            )
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().clickable { showPreamp = !showPreamp },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().clickable { showPreamp = !showPreamp },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LarasMascotIcon(
-                        modifier = Modifier.size(36.dp),
-                        color = if (on) content else scheme.primary,
-                        withHeadphones = true,
+                LarasHeroBadge(
+                    kind = LarasMarkKind.NADA,
+                    size = 44.dp,
+                    iconSize = 24.dp,
+                    containerColor = if (on) scheme.surface.copy(alpha = 0.42f) else scheme.primaryContainer.copy(alpha = 0.50f),
+                    contentColor = if (on) content else scheme.primary,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.nada_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                     )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            stringResource(R.string.nada_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = pathLine(state, route) ?: routeLabel(route),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = content.copy(alpha = 0.80f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp).rotate(turn),
-                        tint = content.copy(alpha = 0.75f),
+                    Text(
+                        text = pathLine(state, route) ?: routeLabel(route),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = content.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Surface(onClick = { set("on", if (on) "0" else "1") }, color = androidx.compose.ui.graphics.Color.Transparent) {
-                        CheckSwitch(on)
-                    }
                 }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp).rotate(turn),
+                    tint = content.copy(alpha = 0.75f),
+                )
+                Surface(onClick = { set("on", if (on) "0" else "1") }, color = androidx.compose.ui.graphics.Color.Transparent) {
+                    CheckSwitch(on)
+                }
+            }
 
-                // "ACTIVE NOW" section showing which processor effects are currently running
+            // "ACTIVE NOW" section showing which processor effects are currently running
                 if (activeGroups.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -692,7 +725,6 @@ private fun MasterCard(
             }
         }
     }
-}
 
 @Composable
 private fun fidelity(s: Nada.Schema, v: Map<String, String>): Pair<Tone, String> {

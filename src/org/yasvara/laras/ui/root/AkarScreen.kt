@@ -86,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,13 +108,16 @@ import org.yasvara.laras.ui.components.AppIcon
 import org.yasvara.laras.ui.components.LarasBadge
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasNavRow
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.LarasSplitSwitchRow
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.Tone
@@ -746,52 +750,48 @@ private fun InfoTab(
                 )
             }
         }
+        if (ui.isPreview) {
+            item("ui_preview") { UiPreviewBanner() }
+        }
         item("hero") {
-            Surface(shape = LarasShapes.Hero, color = heroBg, contentColor = heroFg, modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth()) {
-                    BotanicalRootArt(
-                        modifier = Modifier.matchParentSize(),
-                        color = heroFg,
-                        alpha = when {
-                            isWorking -> 0.24f
-                            isFrozen -> 0.16f
-                            else -> 0.09f
-                        },
-                    )
-                    Column(
-                        Modifier.fillMaxWidth(0.78f).padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+            LarasHeroSurface(
+                containerColor = heroBg,
+                contentColor = heroFg,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LarasMascotIcon(
-                                    modifier = Modifier.size(22.dp),
-                                    color = heroFg,
-                                )
-                                Text(
-                                    stringResource(
-                                        when {
-                                            !canUse -> R.string.akar_status_unavailable_label
-                                            isFrozen -> R.string.akar_status_frozen_label
-                                            ui.state.enabled -> R.string.akar_status_working_label
-                                            else -> R.string.akar_status_off_label
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                LarasBadge(
-                                    text = stringResource(
-                                        when {
-                                            isFrozen -> R.string.akar_badge_frozen
-                                            isWorking -> R.string.akar_badge_working
-                                            else -> R.string.akar_badge_off
-                                        },
-                                    ),
-                                    containerColor = heroBadgeBg,
-                                    contentColor = heroBadgeFg,
-                                )
-                            }
+                        LarasHeroBadge(
+                            kind = LarasMarkKind.AKAR,
+                            size = 48.dp,
+                            iconSize = 26.dp,
+                            containerColor = scheme.surface.copy(alpha = 0.44f),
+                            contentColor = heroFg,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    when {
+                                        !canUse -> R.string.akar_status_unavailable_label
+                                        isFrozen -> R.string.akar_status_frozen_label
+                                        ui.state.enabled -> R.string.akar_status_working_label
+                                        else -> R.string.akar_status_off_label
+                                    },
+                                ),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Text(
                                 text = when {
                                     !ui.available -> stringResource(R.string.akar_unavailable)
@@ -802,29 +802,45 @@ private fun InfoTab(
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = heroFg.copy(alpha = 0.82f),
-                                modifier = Modifier.padding(start = 30.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (canUse) {
-                            Surface(
-                                shape = LarasShapes.Pill,
-                                color = if (ui.state.enabled) heroFg.copy(alpha = 0.14f) else scheme.primary,
-                                contentColor = if (ui.state.enabled) heroFg else scheme.onPrimary,
-                                onClick = {
-                                    if (ui.state.enabled) viewModel.setEnabled(false) else gate { viewModel.setEnabled(true) }
+                        LarasBadge(
+                            text = stringResource(
+                                when {
+                                    isFrozen -> R.string.akar_badge_frozen
+                                    isWorking -> R.string.akar_badge_working
+                                    else -> R.string.akar_badge_off
                                 },
+                            ),
+                            containerColor = heroBadgeBg,
+                            contentColor = heroBadgeFg,
+                        )
+                    }
+                    if (canUse) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("akar_power_toggle"),
+                            shape = LarasShapes.Pill,
+                            color = if (ui.state.enabled) heroFg.copy(alpha = 0.14f) else scheme.primary,
+                            contentColor = if (ui.state.enabled) heroFg else scheme.onPrimary,
+                            onClick = {
+                                if (ui.state.enabled) viewModel.setEnabled(false) else gate { viewModel.setEnabled(true) }
+                            },
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
-                                Row(
-                                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(Icons.Rounded.PowerSettingsNew, null, Modifier.size(16.dp))
-                                    Text(
-                                        stringResource(if (ui.state.enabled) R.string.akar_disable_root else R.string.akar_allow_root),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
+                                Icon(Icons.Rounded.PowerSettingsNew, null, Modifier.size(18.dp))
+                                Text(
+                                    stringResource(if (ui.state.enabled) R.string.akar_disable_root else R.string.akar_allow_root),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                     }

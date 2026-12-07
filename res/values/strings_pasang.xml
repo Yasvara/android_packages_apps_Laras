@@ -16,8 +16,13 @@
     <string name="pasang_merge_busy">Merge state: <xliff:g id="state" example="merging">%1$s</xliff:g></string>
     <string name="pasang_refresh">Refresh status</string>
     <string name="pasang_service_unavailable">Pasang OTA daemon is unavailable</string>
+    <string name="pasang_service_unavailable_body">Local OTA and kernel flashing require the Yasvara Pasang system service.</string>
+    <string name="pasang_badge_offline">Offline</string>
+    <string name="pasang_security_patch">Security patch</string>
+    <string name="pasang_os_android">Android <xliff:g id="version" example="15">%1$s</xliff:g></string>
 
     <string name="pasang_local_section">Install local package</string>
+    <string name="pasang_local_card_title">Local OTA package</string>
     <string name="pasang_pick_zip">Choose OTA ZIP</string>
     <string name="pasang_pick_zip_summary">Flash a Yasvara OTA ZIP or payload.bin directly while using Android</string>
     <string name="pasang_selected_file">Selected package</string>

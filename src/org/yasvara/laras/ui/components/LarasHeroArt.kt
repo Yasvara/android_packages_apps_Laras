@@ -4,326 +4,441 @@
  */
 package org.yasvara.laras.ui.components
 
-import android.animation.ValueAnimator
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Hero card background kind — each major Laras screen gets a thematic animated vector watermark
- * behind its hero card paired with the Laras mascot silhouette.
+ * Unified 10-module Yasvara × Laras flat rounded monoline brand marks.
+ * Every mark shares a consistent ~2.15–2.30 optical stroke weight on a 24×24 grid.
  */
-enum class HeroBackdropKind {
-    NADA_AUDIO,
-    SARING_SHIELD,
-    LELAP_SLEEP,
-    PADAT_STORAGE,
-    INTEGRITY_KEYBOX,
-    UPDATES_SYSTEM,
-    KAIT_MODULES,
+enum class LarasMarkKind {
+    LARAS,
+    AKAR,
+    KAIT,
+    NADA,
+    INTEGRITY,
+    SARING,
+    LELAP,
+    PADAT,
+    UPDATES,
+    SAMAR,
 }
 
-/**
- * Pre-allocated geometry cache for the Laras mascot so zero [Path] or [Stroke] objects
- * are allocated during 120Hz frame draws.
- */
-class CachedMascotGeometry(
-    val center: Offset,
-    val radius: Float,
-    val headPath: Path,
-    val mouthPath: Path,
-    val headStroke: Stroke,
-    val mouthStroke: Stroke,
-    val headphoneStroke: Stroke,
+private class CachedMarkGeometry(
+    val kind: LarasMarkKind,
+    val ox: Float,
+    val oy: Float,
+    val unit: Float,
+    val primaryPath: Path,
+    val secondaryPath: Path? = null,
+    val primaryStroke: Stroke,
+    val secondaryStroke: Stroke = primaryStroke,
 )
 
-fun buildCachedMascotGeometry(center: Offset, radius: Float): CachedMascotGeometry {
-    val strokeW = radius * 0.13f
-    val headPath = Path().apply {
-        moveTo(center.x - radius * 0.72f, center.y - radius * 0.15f)
-        lineTo(center.x - radius * 0.82f, center.y - radius * 0.88f)
-        lineTo(center.x - radius * 0.28f, center.y - radius * 0.58f)
-        quadraticTo(center.x, center.y - radius * 0.68f, center.x + radius * 0.28f, center.y - radius * 0.58f)
-        lineTo(center.x + radius * 0.82f, center.y - radius * 0.88f)
-        lineTo(center.x + radius * 0.72f, center.y - radius * 0.15f)
-        quadraticTo(center.x + radius * 0.88f, center.y + radius * 0.62f, center.x, center.y + radius * 0.74f)
-        quadraticTo(center.x - radius * 0.88f, center.y + radius * 0.62f, center.x - radius * 0.72f, center.y - radius * 0.15f)
-        close()
+private fun buildCachedMarkGeometry(
+    kind: LarasMarkKind,
+    center: Offset,
+    boxSize: Float,
+): CachedMarkGeometry {
+    val unit = boxSize / 24f
+    val ox = center.x - 12f * unit
+    val oy = center.y - 12f * unit
+
+    fun px(x: Float) = ox + x * unit
+    fun py(y: Float) = oy + y * unit
+
+    val stdStroke = Stroke(width = 2.15f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val boldStroke = Stroke(width = 2.30f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    return when (kind) {
+        LarasMarkKind.LARAS -> {
+            // Laras × Yasvara (#11): Y tuning fork with twin harmonic resonance arcs
+            val fork = Path().apply {
+                moveTo(px(7.2f), py(3.8f))
+                lineTo(px(7.2f), py(9.2f))
+                cubicTo(px(7.2f), py(12.2f), px(9.3f), py(14.2f), px(12.0f), py(14.2f))
+                cubicTo(px(14.7f), py(14.2f), px(16.8f), py(12.2f), px(16.8f), py(9.2f))
+                lineTo(px(16.8f), py(3.8f))
+                moveTo(px(12.0f), py(14.2f))
+                lineTo(px(12.0f), py(20.4f))
+            }
+            val arcs = Path().apply {
+                moveTo(px(3.8f), py(6.2f))
+                cubicTo(px(2.8f), py(7.9f), px(2.8f), py(10.1f), px(3.8f), py(11.8f))
+                moveTo(px(20.2f), py(6.2f))
+                cubicTo(px(21.2f), py(7.9f), px(21.2f), py(10.1f), px(20.2f), py(11.8f))
+            }
+            val arcStroke = Stroke(width = 2.0f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            CachedMarkGeometry(
+                kind = kind,
+                ox = ox,
+                oy = oy,
+                unit = unit,
+                primaryPath = fork,
+                secondaryPath = arcs,
+                primaryStroke = stdStroke,
+                secondaryStroke = arcStroke,
+            )
+        }
+
+        LarasMarkKind.AKAR -> {
+            // Akar (#1): M3E rounded mathematical radical (√) embracing superuser hash (#)
+            val radical = Path().apply {
+                moveTo(px(2.8f), py(13.0f))
+                lineTo(px(4.6f), py(12.2f))
+                lineTo(px(6.8f), py(18.2f))
+                lineTo(px(10.3f), py(6.0f))
+                lineTo(px(20.6f), py(6.0f))
+            }
+            val hash = Path().apply {
+                moveTo(px(14.4f), py(9.6f))
+                lineTo(px(12.8f), py(17.8f))
+                moveTo(px(18.4f), py(9.6f))
+                lineTo(px(16.8f), py(17.8f))
+                moveTo(px(11.8f), py(11.9f))
+                lineTo(px(20.0f), py(11.9f))
+                moveTo(px(11.0f), py(15.5f))
+                lineTo(px(19.2f), py(15.5f))
+            }
+            val hashStroke = Stroke(width = 2.0f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            CachedMarkGeometry(
+                kind = kind,
+                ox = ox,
+                oy = oy,
+                unit = unit,
+                primaryPath = radical,
+                secondaryPath = hash,
+                primaryStroke = boldStroke,
+                secondaryStroke = hashStroke,
+            )
+        }
+
+        LarasMarkKind.KAIT -> {
+            // Interlocking rounded monoline capsule links (rotated -45° in drawCachedMark)
+            val leftLink = Path().apply {
+                moveTo(px(13.6f), py(10.2f))
+                cubicTo(px(13.0f), py(8.5f), px(11.4f), py(7.4f), px(9.5f), py(7.4f))
+                lineTo(px(7.4f), py(7.4f))
+                cubicTo(px(5.0f), py(7.4f), px(3.0f), py(9.5f), px(3.0f), py(12.0f))
+                cubicTo(px(3.0f), py(14.5f), px(5.0f), py(16.6f), px(7.4f), py(16.6f))
+                lineTo(px(9.5f), py(16.6f))
+                cubicTo(px(10.6f), py(16.6f), px(11.6f), py(16.1f), px(12.3f), py(15.3f))
+            }
+            val rightLink = Path().apply {
+                moveTo(px(10.4f), py(13.8f))
+                cubicTo(px(11.0f), py(15.5f), px(12.6f), py(16.6f), px(14.5f), py(16.6f))
+                lineTo(px(16.6f), py(16.6f))
+                cubicTo(px(19.0f), py(16.6f), px(21.0f), py(14.5f), px(21.0f), py(12.0f))
+                cubicTo(px(21.0f), py(9.5f), px(19.0f), py(7.4f), px(16.6f), py(7.4f))
+                lineTo(px(14.5f), py(7.4f))
+                cubicTo(px(13.4f), py(7.4f), px(12.4f), py(7.9f), px(11.7f), py(8.7f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = leftLink, secondaryPath = rightLink, primaryStroke = boldStroke)
+        }
+
+        LarasMarkKind.NADA -> {
+            // 5 symmetric rounded vertical acoustic bars
+            val innerBars = Path().apply {
+                moveTo(px(8.25f), py(6.8f)); lineTo(px(8.25f), py(17.2f))
+                moveTo(px(12.0f), py(3.8f)); lineTo(px(12.0f), py(20.2f))
+                moveTo(px(15.75f), py(6.8f)); lineTo(px(15.75f), py(17.2f))
+            }
+            val outerBars = Path().apply {
+                moveTo(px(4.5f), py(10.0f)); lineTo(px(4.5f), py(14.0f))
+                moveTo(px(19.5f), py(10.0f)); lineTo(px(19.5f), py(14.0f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = innerBars, secondaryPath = outerBars, primaryStroke = stdStroke)
+        }
+
+        LarasMarkKind.INTEGRITY -> {
+            // Crisp rounded monoline hexagonal gem + verified checkmark stroke
+            val gem = Path().apply {
+                moveTo(px(12f), py(2.8f))
+                lineTo(px(18.6f), py(6.6f))
+                cubicTo(px(19.5f), py(7.1f), px(20f), py(8.1f), px(20f), py(9.1f))
+                lineTo(px(20f), py(14.9f))
+                cubicTo(px(20f), py(15.9f), px(19.5f), py(16.9f), px(18.6f), py(17.4f))
+                lineTo(px(12f), py(21.2f))
+                lineTo(px(5.4f), py(17.4f))
+                cubicTo(px(4.5f), py(16.9f), px(4f), py(15.9f), px(4f), py(14.9f))
+                lineTo(px(4f), py(9.1f))
+                cubicTo(px(4f), py(8.1f), px(4.5f), py(7.1f), px(5.4f), py(6.6f))
+                close()
+            }
+            val check = Path().apply {
+                moveTo(px(8.4f), py(12.2f))
+                lineTo(px(10.9f), py(14.7f))
+                lineTo(px(15.8f), py(9.6f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = gem, secondaryPath = check, primaryStroke = stdStroke)
+        }
+
+        LarasMarkKind.SARING -> {
+            // Clean monoline shield + 3 tapered horizontal filter bars
+            val shield = Path().apply {
+                moveTo(px(12f), py(2.9f))
+                lineTo(px(18.6f), py(5.5f))
+                cubicTo(px(19.4f), py(5.8f), px(19.9f), py(6.6f), px(19.9f), py(7.5f))
+                lineTo(px(19.9f), py(11.7f))
+                cubicTo(px(19.9f), py(16.1f), px(16.6f), py(19.5f), px(12.6f), py(20.9f))
+                cubicTo(px(12.2f), py(21.1f), px(11.8f), py(21.1f), px(11.4f), py(20.9f))
+                cubicTo(px(7.4f), py(19.5f), px(4.1f), py(16.1f), px(4.1f), py(11.7f))
+                lineTo(px(4.1f), py(7.5f))
+                cubicTo(px(4.1f), py(6.6f), px(4.6f), py(5.8f), px(5.4f), py(5.5f))
+                close()
+            }
+            val bars = Path().apply {
+                moveTo(px(8.0f), py(9.2f)); lineTo(px(16.0f), py(9.2f))
+                moveTo(px(9.4f), py(12.5f)); lineTo(px(14.6f), py(12.5f))
+                moveTo(px(10.9f), py(15.8f)); lineTo(px(13.1f), py(15.8f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = shield, secondaryPath = bars, primaryStroke = stdStroke)
+        }
+
+        LarasMarkKind.LELAP -> {
+            // Crisp rounded monoline crescent moon + minimalist star glint
+            val moon = Path().apply {
+                moveTo(px(12.0f), py(3.8f))
+                cubicTo(px(7.4f), py(4.1f), px(3.8f), py(7.9f), px(4.1f), py(12.6f))
+                cubicTo(px(4.4f), py(17.2f), px(8.4f), py(20.5f), px(13.0f), py(20.1f))
+                cubicTo(px(15.9f), py(19.8f), px(18.3f), py(18.2f), px(19.5f), py(15.8f))
+                cubicTo(px(15.5f), py(16.8f), px(11.4f), py(13.8f), px(11.4f), py(9.4f))
+                cubicTo(px(11.4f), py(7.2f), px(12.1f), py(5.2f), px(13.2f), py(3.9f))
+                close()
+            }
+            val star = Path().apply {
+                moveTo(px(17.4f), py(4.8f)); lineTo(px(17.4f), py(9.4f))
+                moveTo(px(15.1f), py(7.1f)); lineTo(px(19.7f), py(7.1f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = moon, secondaryPath = star, primaryStroke = stdStroke)
+        }
+
+        LarasMarkKind.PADAT -> {
+            // Crisp monoline compression frame + inward corner arrows toward compact core
+            val frame = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = px(3.8f),
+                        top = py(3.8f),
+                        right = px(20.2f),
+                        bottom = py(20.2f),
+                        cornerRadius = CornerRadius(4.5f * unit, 4.5f * unit),
+                    ),
+                )
+            }
+            val inward = Path().apply {
+                // Core compact square
+                addRoundRect(
+                    RoundRect(
+                        left = px(9.5f),
+                        top = py(9.5f),
+                        right = px(14.5f),
+                        bottom = py(14.5f),
+                        cornerRadius = CornerRadius(1.6f * unit, 1.6f * unit),
+                    ),
+                )
+                // Clean left & right compression bars
+                moveTo(px(6.6f), py(10.0f)); lineTo(px(6.6f), py(14.0f))
+                moveTo(px(17.4f), py(10.0f)); lineTo(px(17.4f), py(14.0f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = frame, secondaryPath = inward, primaryStroke = stdStroke)
+        }
+
+        LarasMarkKind.UPDATES -> {
+            // Crisp monoline cadence arc + arrowhead + compact version-vault outline
+            val arc = Path().apply {
+                arcTo(
+                    rect = Rect(px(3.8f), py(3.8f), px(20.2f), py(20.2f)),
+                    startAngleDegrees = -45f,
+                    sweepAngleDegrees = 290f,
+                    forceMoveTo = false,
+                )
+                moveTo(px(16.0f), py(3.8f))
+                lineTo(px(18.6f), py(6.4f))
+                lineTo(px(15.0f), py(7.2f))
+            }
+            val vault = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = px(9.0f),
+                        top = py(9.4f),
+                        right = px(15.0f),
+                        bottom = py(14.8f),
+                        cornerRadius = CornerRadius(1.8f * unit, 1.8f * unit),
+                    ),
+                )
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = arc, secondaryPath = vault, primaryStroke = stdStroke)
+        }
+
+        LarasMarkKind.SAMAR -> {
+            // Crisp monoline stealth location pin + offset echo arc
+            val pin = Path().apply {
+                moveTo(px(14.6f), py(5.4f))
+                cubicTo(px(11.4f), py(5.4f), px(8.8f), py(8.0f), px(8.8f), py(11.2f))
+                cubicTo(px(8.8f), py(14.8f), px(12.4f), py(18.4f), px(14.1f), py(20.0f))
+                cubicTo(px(14.4f), py(20.3f), px(14.8f), py(20.3f), px(15.1f), py(20.0f))
+                cubicTo(px(16.8f), py(18.4f), px(20.4f), py(14.8f), px(20.4f), py(11.2f))
+                cubicTo(px(20.4f), py(8.0f), px(17.8f), py(5.4f), px(14.6f), py(5.4f))
+                close()
+                addOval(Rect(px(12.6f), py(9.2f), px(16.6f), py(13.2f)))
+            }
+            val echo = Path().apply {
+                moveTo(px(9.6f), py(18.2f))
+                cubicTo(px(7.1f), py(15.8f), px(5.2f), py(13.1f), px(5.2f), py(10.2f))
+                cubicTo(px(5.2f), py(6.5f), px(8.1f), py(3.6f), px(11.8f), py(3.6f))
+                cubicTo(px(12.4f), py(3.6f), px(13.0f), py(3.7f), px(13.6f), py(3.9f))
+            }
+            CachedMarkGeometry(kind, ox, oy, unit, primaryPath = pin, secondaryPath = echo, primaryStroke = stdStroke)
+        }
     }
-    val mouthPath = Path().apply {
-        moveTo(center.x - radius * 0.16f, center.y + radius * 0.30f)
-        quadraticTo(center.x - radius * 0.08f, center.y + radius * 0.40f, center.x, center.y + radius * 0.31f)
-        quadraticTo(center.x + radius * 0.08f, center.y + radius * 0.40f, center.x + radius * 0.16f, center.y + radius * 0.30f)
-    }
-    return CachedMascotGeometry(
-        center = center,
-        radius = radius,
-        headPath = headPath,
-        mouthPath = mouthPath,
-        headStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        mouthStroke = Stroke(width = strokeW * 0.8f, cap = StrokeCap.Round),
-        headphoneStroke = Stroke(width = strokeW * 0.95f, cap = StrokeCap.Round),
-    )
 }
 
-fun DrawScope.drawCachedMascot(
-    geom: CachedMascotGeometry,
+private fun DrawScope.drawCachedMark(
+    geom: CachedMarkGeometry,
     color: Color,
     alpha: Float = 1f,
-    withHeadphones: Boolean = false,
 ) {
-    val c = geom.center
-    val r = geom.radius
-    val paintColor = color.copy(alpha = alpha)
+    val primaryColor = color.copy(alpha = alpha)
+    val secondaryColor = color.copy(alpha = alpha * 0.78f)
 
-    drawPath(geom.headPath, color = color.copy(alpha = alpha * 0.18f))
-    drawPath(geom.headPath, color = paintColor, style = geom.headStroke)
+    val drawBody: DrawScope.() -> Unit = {
+        geom.secondaryPath?.let { path ->
+            drawPath(path = path, color = secondaryColor, style = geom.secondaryStroke)
+        }
+        drawPath(path = geom.primaryPath, color = primaryColor, style = geom.primaryStroke)
+        if (geom.kind == LarasMarkKind.LARAS) {
+            drawCircle(
+                color = primaryColor,
+                radius = 1.55f * geom.unit,
+                center = Offset(geom.ox + 12.0f * geom.unit, geom.oy + 8.6f * geom.unit),
+            )
+        }
+    }
 
-    drawCircle(
-        color = paintColor,
-        radius = r * 0.13f,
-        center = Offset(c.x - r * 0.28f, c.y + r * 0.04f),
-    )
-    drawCircle(
-        color = paintColor,
-        radius = r * 0.13f,
-        center = Offset(c.x + r * 0.28f, c.y + r * 0.04f),
-    )
-    drawPath(geom.mouthPath, color = paintColor, style = geom.mouthStroke)
-
-    if (withHeadphones) {
-        drawArc(
-            color = paintColor,
-            startAngle = 195f,
-            sweepAngle = 150f,
-            useCenter = false,
-            topLeft = Offset(c.x - r * 0.98f, c.y - r * 0.96f),
-            size = Size(r * 1.96f, r * 1.96f),
-            style = geom.headphoneStroke,
+    if (geom.kind == LarasMarkKind.KAIT) {
+        rotate(
+            degrees = -45f,
+            pivot = Offset(geom.ox + 12f * geom.unit, geom.oy + 12f * geom.unit),
+            block = drawBody,
         )
-        drawRoundRect(
-            color = paintColor,
-            topLeft = Offset(c.x - r * 1.06f, c.y - r * 0.16f),
-            size = Size(r * 0.22f, r * 0.48f),
-            cornerRadius = CornerRadius(r * 0.1f),
-        )
-        drawRoundRect(
-            color = paintColor,
-            topLeft = Offset(c.x + r * 0.84f, c.y - r * 0.16f),
-            size = Size(r * 0.22f, r * 0.48f),
-            cornerRadius = CornerRadius(r * 0.1f),
-        )
+    } else {
+        drawBody()
     }
 }
 
 /**
- * Standalone Laras mascot badge icon using [drawWithCache] so geometry is built only once.
+ * Crisp flat rounded monoline brand mark for any of the 10 Yasvara × Laras modules.
+ * Geometry is built once inside [drawWithCache] for zero per-frame allocations.
+ */
+@Composable
+fun LarasMarkIcon(
+    kind: LarasMarkKind,
+    modifier: Modifier = Modifier,
+    color: Color = LocalContentColor.current,
+) {
+    Spacer(
+        modifier.drawWithCache {
+            val box = minOf(size.width, size.height)
+            val geom = buildCachedMarkGeometry(
+                kind = kind,
+                center = Offset(size.width / 2f, size.height / 2f),
+                boxSize = box,
+            )
+            onDrawBehind {
+                drawCachedMark(geom = geom, color = color, alpha = 1f)
+            }
+        },
+    )
+}
+
+/**
+ * Source-compatible brand icon delegating to the unified flat monoline [LarasMarkIcon].
  */
 @Composable
 fun LarasMascotIcon(
     modifier: Modifier = Modifier,
     color: Color = LocalContentColor.current,
     withHeadphones: Boolean = false,
+    kind: LarasMarkKind = if (withHeadphones) LarasMarkKind.NADA else LarasMarkKind.LARAS,
 ) {
-    Spacer(
-        modifier.drawWithCache {
-            val r = minOf(size.width, size.height) * 0.42f
-            val geom = buildCachedMascotGeometry(
-                center = Offset(size.width / 2f, size.height / 2f + r * 0.06f),
-                radius = r,
-            )
-            onDrawBehind {
-                drawCachedMascot(
-                    geom = geom,
-                    color = color,
-                    alpha = 1f,
-                    withHeadphones = withHeadphones,
-                )
-            }
-        },
-    )
+    LarasMarkIcon(kind = kind, modifier = modifier, color = color)
 }
 
 /**
- * Ultra-lightweight animated Hero Card background watermark:
- * - Defers [phaseState] reads strictly inside `onDrawBehind` so Compose skips Composition and Layout phases (0 recompositions/sec);
- * - Pre-allocates [CachedMascotGeometry], [Path], and [Stroke] instances inside `drawWithCache` and reuses a single [wavePath] via `rewind()` (0 heap allocations/frame);
- * - Respects system Battery Saver / `ValueAnimator.areAnimatorsEnabled()`.
+ * Pure flat Material 3 Expressive tonal icon container for flat monoline marks.
  */
 @Composable
-fun LarasHeroBackdrop(
-    kind: HeroBackdropKind,
+fun LarasHeroBadge(
+    kind: LarasMarkKind,
     modifier: Modifier = Modifier,
-    color: Color = LocalContentColor.current,
-    alpha: Float = 0.20f,
-    animated: Boolean = true,
+    size: Dp = 44.dp,
+    iconSize: Dp = 24.dp,
+    shape: Shape = RoundedCornerShape(14.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.56f),
+    contentColor: Color = LocalContentColor.current,
 ) {
-    val animEnabled = animated && remember { ValueAnimator.areAnimatorsEnabled() }
-    val phaseState = if (animEnabled) {
-        val infinite = rememberInfiniteTransition(label = "heroBackdrop")
-        infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "wavePhase",
-        )
-    } else {
-        null
-    }
-
-    Spacer(
-        modifier.drawWithCache {
-            val w = size.width
-            val h = size.height
-            val mascotCenter = Offset(w - h * 0.52f, h * 0.50f)
-            val mascotRadius = (minOf(w * 0.26f, h * 0.36f)).coerceAtLeast(24f)
-            val mascotGeom = buildCachedMascotGeometry(mascotCenter, mascotRadius)
-
-            // Reusable path and pre-built strokes for zero GC pressure during animation
-            val reusableWavePath = Path()
-            val waveStrokes = arrayOf(
-                Stroke(width = 3.0f, cap = StrokeCap.Round),
-                Stroke(width = 2.4f, cap = StrokeCap.Round),
-                Stroke(width = 1.8f, cap = StrokeCap.Round),
+    Surface(
+        modifier = modifier.size(size),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            LarasMarkIcon(
+                kind = kind,
+                modifier = Modifier.size(iconSize),
+                color = contentColor,
             )
-            val ringStroke = Stroke(width = 2.2f)
-            val crescentStroke = Stroke(width = 3.0f, cap = StrokeCap.Round)
-            val boxStroke = Stroke(width = 2.0f)
-            val stepPx = 10.dp.toPx().coerceAtLeast(12f)
+        }
+    }
+}
 
-            onDrawBehind {
-                // Reading phaseState?.value ONLY inside onDrawBehind avoids all recompositions!
-                val t = phaseState?.value ?: 0f
-
-                drawCachedMascot(
-                    geom = mascotGeom,
-                    color = color,
-                    alpha = alpha * 0.85f,
-                    withHeadphones = kind == HeroBackdropKind.NADA_AUDIO,
-                )
-
-                when (kind) {
-                    HeroBackdropKind.NADA_AUDIO -> {
-                        val startX = w * 0.34f
-                        val spanX = (w - startX).coerceAtLeast(1f)
-                        for (waveIdx in 0..2) {
-                            reusableWavePath.rewind()
-                            val amp = h * (0.11f + waveIdx * 0.045f)
-                            val freq = (1.5f + waveIdx * 0.45f) * PI.toFloat()
-                            val phaseShift = t + waveIdx * 1.1f
-                            var x = startX
-                            var first = true
-                            while (x <= w) {
-                                val norm = (x - startX) / spanX
-                                val y = h * 0.54f + sin(norm * freq + phaseShift) * amp * norm
-                                if (first) reusableWavePath.moveTo(x, y) else reusableWavePath.lineTo(x, y)
-                                first = false
-                                x += stepPx
-                            }
-                            drawPath(
-                                path = reusableWavePath,
-                                color = color.copy(alpha = alpha * (0.88f - waveIdx * 0.22f)),
-                                style = waveStrokes[waveIdx],
-                            )
-                        }
-                    }
-                    HeroBackdropKind.SARING_SHIELD -> {
-                        val breathe = 1f + 0.04f * sin(t)
-                        for (ring in 1..3) {
-                            val r = mascotRadius * (1.15f + ring * 0.36f) * breathe
-                            drawCircle(
-                                color = color.copy(alpha = alpha * (0.72f - ring * 0.17f)),
-                                radius = r,
-                                center = mascotCenter,
-                                style = ringStroke,
-                            )
-                        }
-                        for (i in 0..3) {
-                            val angle = i * 1.57f + t * 0.25f
-                            val dist = mascotRadius * (1.35f + (i and 1) * 0.38f)
-                            drawCircle(
-                                color = color.copy(alpha = alpha * 0.7f),
-                                radius = 4f,
-                                center = Offset(mascotCenter.x + cos(angle) * dist, mascotCenter.y + sin(angle) * dist),
-                            )
-                        }
-                    }
-                    HeroBackdropKind.LELAP_SLEEP -> {
-                        drawArc(
-                            color = color.copy(alpha = alpha * 0.7f),
-                            startAngle = -55f,
-                            sweepAngle = 210f,
-                            useCenter = false,
-                            topLeft = Offset(mascotCenter.x - mascotRadius * 1.45f, mascotCenter.y - mascotRadius * 1.45f),
-                            size = Size(mascotRadius * 2.9f, mascotRadius * 2.9f),
-                            style = crescentStroke,
-                        )
-                        for (idx in 0..2) {
-                            val relX = when (idx) { 0 -> -1.55f; 1 -> -1.15f; else -> 1.18f }
-                            val relY = when (idx) { 0 -> -0.75f; 1 -> 0.65f; else -> -0.82f }
-                            val pulse = 0.75f + 0.25f * sin(t + idx * 1.8f)
-                            drawCircle(
-                                color = color.copy(alpha = alpha * 0.85f * pulse),
-                                radius = 4.2f * pulse,
-                                center = Offset(mascotCenter.x + relX * mascotRadius, mascotCenter.y + relY * mascotRadius),
-                            )
-                        }
-                    }
-                    HeroBackdropKind.PADAT_STORAGE -> {
-                        val pulse = 1f + 0.03f * sin(t)
-                        for (i in 0..2) {
-                            val boxSize = (mascotRadius * 2.3f - i * 22f) * pulse
-                            if (boxSize > 12f) {
-                                drawRoundRect(
-                                    color = color.copy(alpha = alpha * (0.65f - i * 0.15f)),
-                                    topLeft = Offset(mascotCenter.x - boxSize / 2f, mascotCenter.y - boxSize / 2f),
-                                    size = Size(boxSize, boxSize),
-                                    cornerRadius = CornerRadius(14f),
-                                    style = boxStroke,
-                                )
-                            }
-                        }
-                    }
-                    HeroBackdropKind.INTEGRITY_KEYBOX,
-                    HeroBackdropKind.UPDATES_SYSTEM,
-                    HeroBackdropKind.KAIT_MODULES -> {
-                        val breathe = 1f + 0.035f * sin(t)
-                        for (ring in 1..2) {
-                            drawCircle(
-                                color = color.copy(alpha = alpha * (0.68f - ring * 0.2f)),
-                                radius = mascotRadius * (1.24f + ring * 0.40f) * breathe,
-                                center = mascotCenter,
-                                style = ringStroke,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    )
+/**
+ * Pure flat Material 3 Expressive Hero surface — opaque tonal container matching [LarasShapes.Hero],
+ * zero gradients, zero glows, zero glass borders, zero decorative backdrops.
+ */
+@Composable
+fun LarasHeroSurface(
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    shape: Shape = LarasShapes.Hero,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
 }

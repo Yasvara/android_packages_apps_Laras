@@ -98,6 +98,7 @@ import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.LarasSurfaces
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.screens.Page
 
@@ -194,6 +195,11 @@ fun TempelScreen(
             }
         },
     ) {
+        if (ui.isPreview) {
+            item(key = "ui_preview") {
+                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+            }
+        }
         // Active card hero
         item(key = "hero") {
             ActiveCardHero(

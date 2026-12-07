@@ -27,10 +27,13 @@ import org.yasvara.laras.data.pasang.PasangPlan
 import org.yasvara.laras.data.pasang.PasangRepository
 import org.yasvara.laras.data.pasang.PasangSlotInfo
 import org.yasvara.laras.data.pasang.PasangStatus
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewPasangUi
 
 data class PasangUiState(
     val loading: Boolean = true,
     val daemonAvailable: Boolean = true,
+    val isPreview: Boolean = false,
     val buildDisplay: String = Build.DISPLAY,
     val securityPatch: String = Build.VERSION.SECURITY_PATCH,
     val isDevVisible: Boolean = false,
@@ -53,7 +56,7 @@ data class PasangUiState(
     val kernelError: String? = null,
 )
 
-class PasangViewModel(app: Application) : AndroidViewModel(app) {
+class PasangViewModel(private val app: Application) : AndroidViewModel(app) {
     private val repo = PasangRepository(app)
     private val _state = MutableStateFlow(
         PasangUiState(
@@ -67,6 +70,9 @@ class PasangViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         refresh()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { refresh() }
+        }
     }
 
     fun refresh() {
@@ -76,13 +82,18 @@ class PasangViewModel(app: Application) : AndroidViewModel(app) {
                 repo.fetchSlotInfo() to repo.fetchStatus()
             }
             if (slot == null || status == null) {
-                _state.update { it.copy(loading = false, daemonAvailable = false) }
+                if (LarasUiPreview.isActive(app)) {
+                    _state.update { cur -> previewPasangUi(cur) }
+                } else {
+                    _state.update { it.copy(loading = false, daemonAvailable = false, isPreview = false) }
+                }
                 return@launch
             }
             _state.update {
                 it.copy(
                     loading = false,
                     daemonAvailable = true,
+                    isPreview = false,
                     isDevVisible = repo.isDevSectionVisible(),
                     slotInfo = slot,
                     status = status,

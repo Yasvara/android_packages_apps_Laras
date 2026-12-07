@@ -106,6 +106,7 @@ import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.LarasTabBar
 import org.yasvara.laras.ui.components.StatFigure
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.screens.Page
 
@@ -241,8 +242,15 @@ fun SamarScreen(
         },
     ) {
         if (!ui.available) {
-            item(key = "unavailable") { LarasEmptyState(title = stringResource(R.string.samar_unavailable)) }
+            item(key = "unavailable") {
+                LarasEmptyState(title = stringResource(R.string.samar_unavailable))
+            }
             return@Page
+        }
+        if (ui.isPreview) {
+            item(key = "ui_preview") {
+                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+            }
         }
         when (tab) {
             SamarTab.LOCATION -> {

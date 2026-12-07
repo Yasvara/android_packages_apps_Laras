@@ -447,6 +447,8 @@ enum class SystemGroup(
     override val entries: List<Entry> = emptyList(),
     val section: Boolean = false,
 ) : Section {
+    /** Pasang live in-OS OTA & kernel flashing; opens PasangScreen directly. */
+    UPDATES(R.string.pasang_title, R.string.pasang_entry_summary, section = true),
     /** Colours (and later themes) have screens of their own; see GroupScreen. */
     STYLE(R.string.group_style, R.string.group_style_summary, section = true),
     /** Pijar brightness tuning; see GroupScreen. */

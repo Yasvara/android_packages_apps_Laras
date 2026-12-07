@@ -49,12 +49,12 @@ import org.yasvara.laras.data.integrity.TargetApp
 import org.yasvara.laras.data.integrity.TargetsRepository
 import org.yasvara.laras.ui.components.AppIcon
 import org.yasvara.laras.ui.components.CheckSwitch
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasBadge
 import org.yasvara.laras.ui.components.LarasCollapsibleCard
 import org.yasvara.laras.ui.components.LarasEmptyState
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasShapes
 import org.yasvara.laras.ui.components.LarasSurfaces
@@ -71,31 +71,30 @@ fun TargetAppsScreen(onBack: () -> Unit, viewModel: TargetAppsViewModel = viewMo
 
     Page(stringResource(R.string.targets_title), onBack) {
         item("summary") {
-            Surface(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = LarasShapes.Hero, color = LarasSurfaces.card) {
-                Box(Modifier.fillMaxWidth()) {
-                    LarasHeroBackdrop(
-                        kind = HeroBackdropKind.INTEGRITY_KEYBOX,
-                        modifier = Modifier.matchParentSize(),
-                        color = MaterialTheme.colorScheme.primary,
-                        alpha = 0.16f,
+            LarasHeroSurface(
+                containerColor = LarasSurfaces.card,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 8.dp),
+            ) {
+                Row(
+                    Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    LarasHeroBadge(
+                        kind = LarasMarkKind.INTEGRITY,
+                        size = 44.dp,
+                        iconSize = 24.dp,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        contentColor = MaterialTheme.colorScheme.primary,
                     )
-                    Row(
-                        Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        LarasMascotIcon(
-                            modifier = Modifier.size(36.dp),
-                            color = MaterialTheme.colorScheme.primary,
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.targets_manage), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            pluralStringResource(R.plurals.targets_count, ui.selected.size, ui.selected.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Column {
-                            Text(stringResource(R.string.targets_manage), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                pluralStringResource(R.plurals.targets_count, ui.selected.size, ui.selected.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
             }

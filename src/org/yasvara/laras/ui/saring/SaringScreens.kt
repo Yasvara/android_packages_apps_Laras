@@ -74,12 +74,12 @@ import org.yasvara.laras.data.saring.Refusal
 import org.yasvara.laras.data.saring.SaringApp
 import org.yasvara.laras.ui.components.AppIcon
 import org.yasvara.laras.ui.components.CheckSwitch
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasBadge
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
-import org.yasvara.laras.ui.components.LarasMascotIcon
+import org.yasvara.laras.ui.components.LarasHeroBadge
+import org.yasvara.laras.ui.components.LarasHeroSurface
+import org.yasvara.laras.ui.components.LarasMarkKind
 import org.yasvara.laras.ui.components.LarasSearchBar
 import org.yasvara.laras.ui.components.LarasSectionHeader
 import org.yasvara.laras.ui.components.LarasShapes
@@ -88,6 +88,7 @@ import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.LarasTabBar
 import org.yasvara.laras.ui.components.StatFigure
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.larasStickyControls
 import org.yasvara.laras.ui.lelap.LelapViewModel
@@ -220,6 +221,12 @@ fun SaringScreen(
                 LarasEmptyState(title = stringResource(R.string.saring_unavailable))
             }
             return@Page
+        }
+
+        if (ui.isPreview) {
+            item(key = "ui_preview") {
+                UiPreviewBanner(Modifier.padding(bottom = 8.dp))
+            }
         }
 
         when (tab) {
@@ -517,45 +524,43 @@ private fun SaringMasterHero(ui: SaringUi, activeCutsCount: Int, viewModel: Sari
         paused -> scheme.onTertiaryContainer
         else -> scheme.onPrimaryContainer
     }
-    Surface(Modifier.fillMaxWidth(), shape = LarasShapes.Hero, color = container, contentColor = content) {
-        Box(Modifier.fillMaxWidth()) {
-            LarasHeroBackdrop(
-                kind = HeroBackdropKind.SARING_SHIELD,
-                modifier = Modifier.matchParentSize(),
-                color = content,
-                alpha = if (ui.names && !paused) 0.22f else 0.10f,
-                animated = ui.names && !paused,
-            )
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(ui.names, role = Role.Switch, onValueChange = viewModel::setNames),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LarasMascotIcon(
-                        modifier = Modifier.size(36.dp),
-                        color = if (ui.names) content else scheme.primary,
+    LarasHeroSurface(
+        containerColor = container,
+        contentColor = content,
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(ui.names, role = Role.Switch, onValueChange = viewModel::setNames),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LarasHeroBadge(
+                    kind = LarasMarkKind.SARING,
+                    size = 44.dp,
+                    iconSize = 24.dp,
+                    containerColor = if (ui.names) scheme.surface.copy(alpha = 0.42f) else scheme.primaryContainer.copy(alpha = 0.50f),
+                    contentColor = if (ui.names) content else scheme.primary,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.saring_names_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (paused) {
+                            stringResource(
+                                R.string.saring_paused_until,
+                                DateUtils.formatDateTime(LocalContext.current, ui.stats.pausedUntil, DateUtils.FORMAT_SHOW_TIME),
+                            )
+                        } else {
+                            "${stringResource(R.string.saring_names_summary)} · $activeCutsCount telemetry cuts"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = content.copy(alpha = 0.82f),
                     )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.saring_names_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (paused) {
-                                stringResource(
-                                    R.string.saring_paused_until,
-                                    DateUtils.formatDateTime(LocalContext.current, ui.stats.pausedUntil, DateUtils.FORMAT_SHOW_TIME),
-                                )
-                            } else {
-                                "${stringResource(R.string.saring_names_summary)} · $activeCutsCount telemetry cuts"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = content.copy(alpha = 0.82f),
-                        )
-                    }
-                    CheckSwitch(ui.names)
                 }
-                if (ui.names) {
+                CheckSwitch(ui.names)
+            }
+            if (ui.names) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { viewModel.pause(if (paused) 0 else PAUSE_SECONDS) },
@@ -595,7 +600,6 @@ private fun SaringMasterHero(ui: SaringUi, activeCutsCount: Int, viewModel: Sari
             }
         }
     }
-}
 
 @Composable
 private fun AddField(hint: Int, actions: List<Pair<Int, Boolean>>, onAdd: (String, Boolean) -> Unit) {

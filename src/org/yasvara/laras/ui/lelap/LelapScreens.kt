@@ -11,16 +11,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -32,6 +38,8 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,8 +55,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,11 +72,10 @@ import org.yasvara.laras.data.lelap.Risk
 import org.yasvara.laras.data.lelap.SleepApp
 import org.yasvara.laras.data.lelap.WakeEvent
 import org.yasvara.laras.ui.components.AppIcon
-import org.yasvara.laras.ui.components.HeroBackdropKind
 import org.yasvara.laras.ui.components.LarasBadge
 import org.yasvara.laras.ui.components.LarasEmptyState
 import org.yasvara.laras.ui.components.LarasFilterRow
-import org.yasvara.laras.ui.components.LarasHeroBackdrop
+import org.yasvara.laras.ui.components.LarasHeroSurface
 import org.yasvara.laras.ui.components.LarasModalSheet
 import org.yasvara.laras.ui.components.LarasRuleChip
 import org.yasvara.laras.ui.components.LarasSearchBar
@@ -131,22 +140,52 @@ private fun groups(events: List<WakeEvent>, filter: LogFilter): List<LogGroup> =
     }
     .sortedByDescending { it.count }
 
+private enum class AppSort(val label: Int, val shortLabel: Int, val comparator: Comparator<SleepApp>) {
+    ACTIVE(
+        R.string.lelap_sort_active,
+        R.string.lelap_sort_active_short,
+        compareByDescending<SleepApp> { it.hasAnyRule }
+            .thenByDescending { it.blocked }
+            .thenBy { it.label.lowercase() },
+    ),
+    NAME_ASC(
+        R.string.lelap_sort_az,
+        R.string.lelap_sort_az_short,
+        compareBy<SleepApp> { it.label.lowercase() }.thenBy { it.packageName },
+    ),
+    NAME_DESC(
+        R.string.lelap_sort_za,
+        R.string.lelap_sort_za_short,
+        compareByDescending<SleepApp> { it.label.lowercase() }.thenByDescending { it.packageName },
+    ),
+    BLOCKED(
+        R.string.lelap_sort_blocked,
+        R.string.lelap_sort_blocked_short,
+        compareByDescending<SleepApp> { it.blocked }.thenBy { it.label.lowercase() },
+    ),
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel()) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(LelapTab.APPS) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(AppFilter.ALL) }
+    var sort by rememberSaveable { mutableStateOf(AppSort.ACTIVE) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var logFilter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectPkg by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val shown = remember(ui.apps, query, filter) {
-        ui.apps.filter {
-            filter.test(it) &&
-                (query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true))
-        }
+    val shown = remember(ui.apps, query, filter, sort) {
+        ui.apps
+            .filter {
+                filter.test(it) &&
+                    (query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true))
+            }
+            .sortedWith(sort.comparator)
     }
     val log = remember(ui.events, logFilter) { groups(ui.events, logFilter) }
 
@@ -154,7 +193,63 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
         title = stringResource(R.string.lelap_apps_title),
         onBack = onBack,
         actions = {
-            if (tab == LelapTab.ACTIVITY && ui.events.isNotEmpty()) {
+            if (tab == LelapTab.APPS && ui.available) {
+                Box {
+                    Surface(
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .clip(LarasShapes.Pill)
+                            .testTag("lelap_sort_button")
+                            .clickable { showSortMenu = true },
+                        shape = LarasShapes.Pill,
+                        color = if (sort == AppSort.ACTIVE) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        contentColor = if (sort == AppSort.ACTIVE) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = stringResource(R.string.lelap_sort),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                stringResource(sort.shortLabel),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                    ) {
+                        for (option in AppSort.entries) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(option.label)) },
+                                trailingIcon = if (sort == option) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                onClick = {
+                                    sort = option
+                                    showSortMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+            } else if (tab == LelapTab.ACTIVITY && ui.events.isNotEmpty()) {
                 TextButton(viewModel::clearEvents) { Text(stringResource(R.string.lelap_events_clear)) }
             }
         },
@@ -173,39 +268,83 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
         }
         item(key = "stats") {
             val figures = listOf(
-                StatFigure(ui.apps.count { it.strict }.toString(), stringResource(R.string.lelap_stat_on)) {
+                StatFigure(
+                    value = ui.apps.count { it.strict }.toString(),
+                    label = stringResource(R.string.lelap_stat_on),
+                    icon = Icons.Rounded.Bedtime,
+                    selected = tab == LelapTab.APPS && filter == AppFilter.ON,
+                ) {
                     tab = LelapTab.APPS
                     filter = AppFilter.ON
                 },
-                StatFigure(ui.apps.count { it.noBoot }.toString(), stringResource(R.string.lelap_stat_noboot)) {
+                StatFigure(
+                    value = ui.apps.count { it.noBoot }.toString(),
+                    label = stringResource(R.string.lelap_stat_noboot),
+                    icon = Icons.Rounded.PowerSettingsNew,
+                    selected = tab == LelapTab.APPS && filter == AppFilter.NO_AUTOSTART,
+                ) {
                     tab = LelapTab.APPS
                     filter = AppFilter.NO_AUTOSTART
                 },
-                StatFigure(ui.events.size.toString(), stringResource(R.string.lelap_stat_blocked)) {
+                StatFigure(
+                    value = ui.events.size.toString(),
+                    label = stringResource(R.string.lelap_stat_blocked),
+                    icon = Icons.Rounded.Block,
+                    selected = tab == LelapTab.ACTIVITY,
+                ) {
                     tab = LelapTab.ACTIVITY
                 },
             )
-            Surface(modifier = Modifier.fillMaxWidth(), shape = LarasShapes.Hero, color = LarasSurfaces.card) {
-                Box(Modifier.fillMaxWidth()) {
-                    LarasHeroBackdrop(
-                        kind = HeroBackdropKind.LELAP_SLEEP,
-                        modifier = Modifier.matchParentSize(),
-                        color = MaterialTheme.colorScheme.primary,
-                        alpha = 0.16f,
-                    )
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        figures.forEach { figure ->
-                            val cellModifier = Modifier
+            LarasHeroSurface(
+                containerColor = LarasSurfaces.card,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    figures.forEachIndexed { idx, figure ->
+                        val tag = when (idx) {
+                            0 -> "lelap_stat_sleep_on"
+                            1 -> "lelap_stat_no_autostart"
+                            else -> "lelap_stat_blocked"
+                        }
+                        val bg = if (figure.selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                        val fg = if (figure.selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                        val sub = if (figure.selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                        val tint = if (figure.selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary
+                        Surface(
+                            modifier = Modifier
                                 .weight(1f)
                                 .clip(LarasShapes.Inset)
-                                .let { m -> if (figure.onClick != null) m.clickable(onClick = figure.onClick) else m }
-                                .padding(vertical = 8.dp)
-                            Column(cellModifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(figure.value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                                .testTag(tag)
+                                .let { m -> if (figure.onClick != null) m.clickable(onClick = figure.onClick) else m },
+                            shape = LarasShapes.Inset,
+                            color = bg,
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    figure.icon?.let {
+                                        Icon(it, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+                                    }
+                                    Text(
+                                        figure.value,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = fg,
+                                    )
+                                }
                                 Text(
                                     figure.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = sub,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -245,7 +384,11 @@ fun LelapAppsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
                         leading = { AppIcon(app.packageName, size = 38.dp) },
                         shape = groupedShape(i, shown.size),
                         footer = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 if (app.hasBootReceiver || app.noBoot) {
                                     LarasRuleChip(
                                         label = stringResource(R.string.lelap_tag_noboot),
@@ -392,15 +535,12 @@ fun LelapCutsScreen(onBack: () -> Unit, viewModel: LelapViewModel = viewModel())
 
 @Composable
 private fun appSummary(app: SleepApp): String {
-    val parts = ArrayList<String>(4)
+    val parts = ArrayList<String>(2)
     when {
         app.asleep && app.widget -> parts += stringResource(R.string.lelap_app_widget)
         app.asleep -> parts += stringResource(R.string.lelap_app_asleep)
         app.strict -> parts += stringResource(R.string.lelap_app_strict)
     }
-    if (app.noBoot) parts += stringResource(R.string.lelap_tag_noboot)
-    if (app.noChain) parts += stringResource(R.string.lelap_tag_nochain)
-    if (app.noPush) parts += stringResource(R.string.lelap_tag_nopush)
     if (app.blocked > 0) parts += stringResource(R.string.lelap_app_blocked, app.blocked)
     if (parts.isNotEmpty()) return parts.joinToString(" · ")
     return stringResource(

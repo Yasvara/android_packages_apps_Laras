@@ -21,6 +21,9 @@ import org.yasvara.laras.data.kait.OnlineCatalog
 import org.yasvara.laras.data.kait.OnlineModule
 import org.yasvara.laras.data.kait.RepoVersion
 import org.yasvara.laras.data.kait.ScopeApp
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewKaitUi
+import org.yasvara.laras.ui.components.previewScopeUi
 
 enum class ModuleListFilter { ALL, ENABLED, DISABLED, UPDATES }
 
@@ -33,6 +36,7 @@ enum class ScopeListFilter { ALL, SELECTED, RECOMMENDED, RUNNING }
 data class KaitUi(
     val loading: Boolean = true,
     val available: Boolean = true,
+    val isPreview: Boolean = false,
     val frameworkVersion: String = "Kait 2.0",
     val modules: List<KaitModule> = emptyList(),
     val injected: Set<String> = emptySet(),
@@ -80,12 +84,26 @@ class ModulesViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         refresh(loadRepo = true)
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect {
+                refresh(loadRepo = false)
+            }
+        }
     }
 
     fun refresh(loadRepo: Boolean = false, forceRepoNetwork: Boolean = false) {
         viewModelScope.launch {
             val fwVer = repository.frameworkVersion()
             val modules = repository.modules()
+            if (modules == null && LarasUiPreview.isActive(app)) {
+                _state.update { cur ->
+                    if (cur.isPreview) cur else previewKaitUi(cur)
+                }
+                if (loadRepo || forceRepoNetwork || !_state.value.onlineCatalog.loaded) {
+                    refreshOnlineRepo(forceNetwork = forceRepoNetwork)
+                }
+                return@launch
+            }
             val procs = repository.injectedProcesses()
             val injected = procs.map { it.packageName }.toSet()
             val bypassed = repository.crashBypassed()
@@ -94,6 +112,7 @@ class ModulesViewModel(private val app: Application) : AndroidViewModel(app) {
                 it.copy(
                     loading = false,
                     available = modules != null,
+                    isPreview = false,
                     frameworkVersion = fwVer,
                     modules = modules.orEmpty(),
                     injected = injected,
@@ -148,6 +167,7 @@ class ModulesViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { ui ->
             ui.copy(modules = ui.modules.map { if (it.packageName == module) it.copy(enabled = enabled) else it })
         }
+        if (_state.value.isPreview) return
         viewModelScope.launch {
             if (!repository.setEnabled(module, enabled)) refresh()
             else refresh()
@@ -197,6 +217,7 @@ class ModulesViewModel(private val app: Application) : AndroidViewModel(app) {
 data class ScopeUi(
     val loading: Boolean = true,
     val available: Boolean = true,
+    val isPreview: Boolean = false,
     val module: KaitModule? = null,
     val apps: List<ScopeApp> = emptyList(),
     val selected: Set<String> = emptySet(),
@@ -230,11 +251,18 @@ class ScopeViewModel(private val app: Application, private val moduleName: Strin
 
     init {
         refresh()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { refresh() }
+        }
     }
 
     fun refresh() {
         viewModelScope.launch {
             val module = repository.module(moduleName)
+            if (module == null && LarasUiPreview.isActive(app)) {
+                _state.update { previewScopeUi(moduleName, it) }
+                return@launch
+            }
             val running = repository.injected()
             // Merge APK's recommended scope with any cached online repository scope for this module.
             val onlineRec = runCatching {
@@ -246,6 +274,7 @@ class ScopeViewModel(private val app: Application, private val moduleName: Strin
             _state.update {
                 it.copy(
                     available = module != null,
+                    isPreview = false,
                     module = module,
                     selected = module?.scope.orEmpty().toSet(),
                     recommended = recSet,
@@ -262,6 +291,10 @@ class ScopeViewModel(private val app: Application, private val moduleName: Strin
 
     fun setShowSystem(show: Boolean) {
         _state.update { it.copy(showSystem = show) }
+        if (_state.value.isPreview) {
+            _state.update { previewScopeUi(moduleName, it) }
+            return
+        }
         viewModelScope.launch { loadApps() }
     }
 
@@ -289,6 +322,7 @@ class ScopeViewModel(private val app: Application, private val moduleName: Strin
 
     private fun commit(selected: Set<String>) {
         _state.update { it.copy(selected = selected) }
+        if (_state.value.isPreview) return
         viewModelScope.launch {
             if (!repository.setScope(moduleName, selected)) {
                 _state.update { it.copy(available = false) }

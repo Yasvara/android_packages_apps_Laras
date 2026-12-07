@@ -40,6 +40,8 @@ import org.yasvara.laras.data.samar.Speed
 import org.yasvara.laras.samar.SamarPanel
 import org.yasvara.laras.samar.SamarPrefs
 import org.yasvara.laras.samar.SamarTile
+import org.yasvara.laras.ui.components.LarasUiPreview
+import org.yasvara.laras.ui.components.previewSamarUi
 
 sealed interface SamarNotice {
     data object NotUnderstood : SamarNotice
@@ -56,6 +58,7 @@ data class MapFocus(val point: LatLng, val bounds: LatLngBounds? = null)
 data class SamarUi(
     val available: Boolean = true,
     val loading: Boolean = true,
+    val isPreview: Boolean = false,
     val on: Boolean = false,
     val position: SamarPosition? = null,
     /** A point the owner picked on the map or typed, not yet applied. */
@@ -79,7 +82,7 @@ data class SamarUi(
         }
 }
 
-class SamarViewModel(app: Application) : AndroidViewModel(app) {
+class SamarViewModel(private val app: Application) : AndroidViewModel(app) {
     private val repository = SamarRepository(app)
     private val _state = MutableStateFlow(SamarUi())
     val state: StateFlow<SamarUi> = _state.asStateFlow()
@@ -97,15 +100,24 @@ class SamarViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         reload()
+        viewModelScope.launch {
+            LarasUiPreview.enabled.collect { reload() }
+        }
     }
 
     fun reload() {
         viewModelScope.launch {
+            val avail = withContext(Dispatchers.IO) { repository.available }
+            if (!avail && LarasUiPreview.isActive(app)) {
+                _state.update { cur -> if (cur.isPreview) cur else previewSamarUi(cur) }
+                return@launch
+            }
             val ui = withContext(Dispatchers.IO) {
                 val apps = repository.apps()
                 _state.value.copy(
-                    available = repository.available,
+                    available = avail,
                     loading = false,
+                    isPreview = false,
                     on = repository.isOn(),
                     position = repository.position(),
                     places = repository.places(),
@@ -124,9 +136,10 @@ class SamarViewModel(app: Application) : AndroidViewModel(app) {
     /** Follows the simulated position while the screen is visible; the joystick may be moving it. */
     fun watch(active: Boolean) {
         polling?.cancel()
-        if (!active) return
+        if (!active || _state.value.isPreview) return
         polling = viewModelScope.launch {
             while (isActive) {
+                if (_state.value.isPreview) break
                 val p = withContext(Dispatchers.IO) { repository.position() }
                 val on = withContext(Dispatchers.IO) { repository.isOn() }
                 _state.update { it.copy(position = p, on = on) }
@@ -135,14 +148,20 @@ class SamarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setOn(on: Boolean) = io {
-        if (on && _state.value.position?.hasPlace != true) {
-            _notices.tryEmit(SamarNotice.NeedsPlace)
-            return@io
+    fun setOn(on: Boolean) {
+        if (_state.value.isPreview) {
+            _state.update { it.copy(on = on) }
+            return
         }
-        repository.setOn(on)
-        _state.update { it.copy(on = on) }
-        refreshTile()
+        io {
+            if (on && _state.value.position?.hasPlace != true) {
+                _notices.tryEmit(SamarNotice.NeedsPlace)
+                return@io
+            }
+            repository.setOn(on)
+            _state.update { it.copy(on = on) }
+            refreshTile()
+        }
     }
 
     fun pick(point: LatLng?) = _state.update { it.copy(pick = point) }
@@ -240,19 +259,33 @@ class SamarViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(places = repository.places()) }
     }
 
-    fun setLayer(layer: Layer, on: Boolean) = io {
+    fun setLayer(layer: Layer, on: Boolean) {
         val value = if (on) _state.value.layers or layer.bit else _state.value.layers and layer.bit.inv()
-        repository.setLayers(GLOBAL, 0, value)
-        _state.update { it.copy(layers = value) }
+        if (_state.value.isPreview) {
+            _state.update { it.copy(layers = value) }
+            return
+        }
+        io {
+            repository.setLayers(GLOBAL, 0, value)
+            _state.update { it.copy(layers = value) }
+        }
     }
 
-    fun setAppMode(pkg: String, mode: AppMode) = io {
-        repository.setMode(pkg, mode)
-        // A new own profile starts where the global one is; give it a place to stand.
-        if (mode == AppMode.OWN && repository.position(pkg)?.hasPlace != true) {
-            _state.value.position?.takeIf { it.hasPlace }?.let { repository.setPlace(pkg, it.lat, it.lng) }
+    fun setAppMode(pkg: String, mode: AppMode) {
+        if (_state.value.isPreview) {
+            _state.update { cur ->
+                cur.copy(apps = cur.apps.map { if (it.packageName == pkg) it.copy(mode = mode) else it })
+            }
+            return
         }
-        reloadApps()
+        io {
+            repository.setMode(pkg, mode)
+            // A new own profile starts where the global one is; give it a place to stand.
+            if (mode == AppMode.OWN && repository.position(pkg)?.hasPlace != true) {
+                _state.value.position?.takeIf { it.hasPlace }?.let { repository.setPlace(pkg, it.lat, it.lng) }
+            }
+            reloadApps()
+        }
     }
 
     fun setAppPlace(pkg: String, point: LatLng) = io {

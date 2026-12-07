@@ -49,8 +49,9 @@ object AkarShortcuts {
 
     fun isDrawerEnabled(context: Context): Boolean {
         val cn = ComponentName(context, LAUNCHER_ALIAS)
-        return context.packageManager.getComponentEnabledSetting(cn) ==
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val state = context.packageManager.getComponentEnabledSetting(cn)
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
     }
 
     fun setDrawerEnabled(context: Context, enabled: Boolean) {

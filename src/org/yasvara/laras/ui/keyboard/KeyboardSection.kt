@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.LarasSwitchRow
 import org.yasvara.laras.ui.components.StatusLine
 import org.yasvara.laras.ui.components.Tone
+import org.yasvara.laras.ui.components.UiPreviewBanner
 import org.yasvara.laras.ui.components.groupedShape
 
 @Composable
@@ -74,6 +76,9 @@ fun KeyboardSection(
                 body = stringResource(R.string.ketik_no_gboard_body),
             )
             else -> {
+                if (ui.isPreview) {
+                    UiPreviewBanner()
+                }
                 if (ui.reverted.isNotEmpty()) {
                     RevertCard(ui.reverted, viewModel::dismissRevert)
                     Spacer(Modifier.height(6.dp))

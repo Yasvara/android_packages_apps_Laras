@@ -155,47 +155,60 @@ fun LarasSplitSwitchRow(
     footer: (@Composable () -> Unit)? = null,
 ) {
     Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = containerColor) {
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier
-                    .weight(1f)
-                    .clickable(onClick = onClick)
-                    .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                leading?.invoke()
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        color = summaryColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    footer?.let {
-                        Box(Modifier.padding(top = 6.dp)) { it() }
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClick = onClick)
+                        .padding(
+                            start = 16.dp,
+                            end = 12.dp,
+                            top = 14.dp,
+                            bottom = if (footer != null) 10.dp else 14.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    leading?.invoke()
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            color = summaryColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+                VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 14.dp))
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .toggleable(checked, enabled = switchEnabled, role = Role.Switch, onValueChange = onCheckedChange)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CheckSwitch(checked = checked, enabled = switchEnabled)
+                }
             }
-            VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 14.dp))
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .toggleable(checked, enabled = switchEnabled, role = Role.Switch, onValueChange = onCheckedChange)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CheckSwitch(checked = checked, enabled = switchEnabled)
+            footer?.let {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                ) {
+                    it()
+                }
             }
         }
     }
@@ -531,12 +544,18 @@ fun LarasRuleChip(
         ),
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -660,6 +679,8 @@ fun <T> LarasFilterRow(
 data class StatFigure(
     val value: String,
     val label: String,
+    val icon: ImageVector? = null,
+    val selected: Boolean = false,
     val onClick: (() -> Unit)? = null,
 )
 
@@ -667,22 +688,50 @@ data class StatFigure(
 @Composable
 fun LarasStatBar(figures: List<StatFigure>, modifier: Modifier = Modifier) {
     Surface(modifier = modifier.fillMaxWidth(), shape = LarasShapes.Hero, color = LarasSurfaces.card) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             figures.forEach { figure ->
-                val cellModifier = Modifier
-                    .weight(1f)
-                    .clip(LarasShapes.Inset)
-                    .let { m -> if (figure.onClick != null) m.clickable(onClick = figure.onClick) else m }
-                    .padding(vertical = 8.dp)
-                Column(cellModifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(figure.value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        figure.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val bg = if (figure.selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                val fg = if (figure.selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                val sub = if (figure.selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                val tint = if (figure.selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(LarasShapes.Inset)
+                        .let { m -> if (figure.onClick != null) m.clickable(onClick = figure.onClick) else m },
+                    shape = LarasShapes.Inset,
+                    color = bg,
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            figure.icon?.let {
+                                Icon(it, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+                            }
+                            Text(
+                                figure.value,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fg,
+                            )
+                        }
+                        Text(
+                            figure.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = sub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
