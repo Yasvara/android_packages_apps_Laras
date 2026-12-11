@@ -66,6 +66,11 @@
         android:name="yasvara.permission.MANAGE_PASANG"
         android:protectionLevel="signature" />
     <uses-permission android:name="yasvara.permission.MANAGE_PASANG" />
+    <!-- Resik storage intelligence & maintenance daemon (`yasvara.resik`). Signature level. -->
+    <permission
+        android:name="yasvara.permission.MANAGE_RESIK"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="yasvara.permission.MANAGE_RESIK" />
     <!-- Samar: the location apps see and location privacy (SamarService). Signature level. -->
     <permission
         android:name="yasvara.permission.MANAGE_SAMAR"
@@ -185,6 +190,11 @@
             <!-- Pasang: System Update (In-OS Live CoW OTA). -->
             <intent-filter>
                 <action android:name="org.yasvara.laras.action.PASANG" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Resik: Storage Intelligence & Maintenance (`yasvara.resik`). -->
+            <intent-filter>
+                <action android:name="org.yasvara.laras.action.RESIK" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- Settings homepage entry, placed first in the personalisation group. -->
@@ -520,5 +530,23 @@
             android:directBootAware="true"
             android:exported="true"
             android:readPermission="android.permission.STATUS_BAR_SERVICE" />
+
+        <!-- Auto-Clean: Zero-idle-overhead scheduled maintenance via Android JobScheduler. -->
+        <service
+            android:name=".data.resik.ResikAutoCleanJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Quick Settings tile for launching Resik Storage Maintenance. -->
+        <service
+            android:name=".tiles.ResikTile"
+            android:exported="true"
+            android:icon="@drawable/ic_laras"
+            android:label="@string/tile_resik"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

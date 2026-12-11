@@ -362,8 +362,7 @@
     <string name="keybox_sync_failed">Keybox sync failed: %1$s</string>
     <string name="keybox_operation_failed">Keybox operation failed. Check its status before trying again.</string>
     <string name="keybox_deleted">Keybox deleted</string>
-    <string name="keybox_check_failed">Couldn\u2019t check revocation: %1$s</string>
-    <string name="keybox_delete_title">Delete keybox?</string>
+    <string name="keybox_check_failed">Couldn\u2019t check revocation: %1$s</string>    <string name="keybox_delete_title">Delete keybox?</string>
     <string name="keybox_delete_body">Target apps go back to the device\u2019s own attestation. You can import it again later.</string>
     <string name="keybox_problem_empty">The file is empty</string>
     <string name="keybox_problem_not_xml">This doesn\u2019t look like a keybox.xml</string>
@@ -1227,4 +1226,56 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="ui_preview_disable">Turn off</string>
     <string name="lab_ui_preview">UI Preview mode</string>
     <string name="lab_ui_preview_summary">Show interactive sample data on screens when Yasvara ROM services are unavailable</string>
+
+    <!-- Resik: Storage Intelligence & Maintenance -->
+    <string name="tile_resik">Resik</string>
+    <string name="resik_title">Resik</string>
+    <string name="resik_entry_summary">App cache, orphaned data, clutter, exact duplicates &amp; recovery bin</string>
+    <string name="resik_hero_subtitle">Single-pass Rust engine with TOCTOU inode verification and 0 KB idle RAM.</string>
+    <string name="resik_tab_overview">Overview</string>
+    <string name="resik_tab_storage">Storage</string>
+    <string name="resik_tab_recovery">Recovery Bin</string>
+    <string name="resik_tab_protected">Protected</string>
+    <string name="resik_tab_settings">Settings</string>
+    <string name="resik_action_scan">Scan Storage</string>
+    <string name="resik_action_cancel">Cancel</string>
+    <string name="resik_action_dry_run">Dry-Run</string>
+    <string name="resik_action_clean">Clean Selected</string>
+    <string name="resik_action_restore_all">Restore All</string>
+    <string name="resik_action_empty_bin">Empty Bin</string>
+    <string name="resik_action_protect_app">Protect App</string>
+    <string name="resik_action_protect_path">Add Path</string>
+    <string name="resik_action_add_rule">Add Rule</string>
+    <string name="resik_stat_reclaimable">Reclaimable</string>
+    <string name="resik_stat_scanned">Files Scanned</string>
+    <string name="resik_stat_lifetime">Total Freed</string>
+    <string name="resik_filter_all">All</string>
+    <string name="resik_filter_app_cache">App Cache</string>
+    <string name="resik_filter_orphaned">Orphaned Data</string>
+    <string name="resik_filter_clutter">Clutter &amp; Temp</string>
+    <string name="resik_filter_duplicates">Exact Duplicates</string>
+    <string name="resik_filter_rules">Custom Rules</string>
+    <string name="resik_search_hint">Search paths, packages, or reasons…</string>
+    <string name="resik_empty_idle_title">Ready to Scan</string>
+    <string name="resik_empty_idle_body">Run a single-pass scan to inspect expendable app caches, uninstalled app leftovers, clutter, and byte-verified duplicate files.</string>
+    <string name="resik_empty_clean_title">Storage is Clean</string>
+    <string name="resik_empty_clean_body">No expendable items matched your active categories and Protected list.</string>
+    <string name="resik_confirm_title">Confirm Validated Cleanup</string>
+    <string name="resik_confirm_body">Every selected item is revalidated against its scan-time (dev, ino, size, mtime) token via openat(O_NOFOLLOW) before removal.</string>
+    <string name="resik_setting_app_cache">App Cache</string>
+    <string name="resik_setting_app_cache_sub">Temporary caches, shader caches, and WebView caches (never touches databases)</string>
+    <string name="resik_setting_orphaned">Orphaned Data</string>
+    <string name="resik_setting_orphaned_sub">Uninstalled app folders verified absent across all users and packages.list</string>
+    <string name="resik_setting_clutter">Clutter &amp; Temp</string>
+    <string name="resik_setting_clutter_sub">Thumbnails, stale temp &amp; partial downloads, diagnostic logs, and LOST.DIR</string>
+    <string name="resik_setting_empty_folders">Empty Folders</string>
+    <string name="resik_setting_empty_folders_sub">Remove empty directories outside app containers and Protected paths</string>
+    <string name="resik_setting_stale_apks">Stale APKs (&gt;7 Days)</string>
+    <string name="resik_setting_stale_apks_sub">Flag old .apk/.xapk installer files in Downloads for manual review</string>
+    <string name="resik_setting_duplicates">Exact Duplicates (5-Stage)</string>
+    <string name="resik_setting_duplicates_sub">Size bucket + 16 KB edge fingerprint + SHA-256 + 64 KB byte-for-byte check</string>
+    <string name="resik_setting_recovery_bin">Recovery Bin (7-Day Quarantine)</string>
+    <string name="resik_setting_recovery_bin_sub">Stage files in Recovery Bin before permanent deletion (2 GB quota)</string>
+    <string name="resik_setting_auto_clean">Auto-Clean (JobScheduler)</string>
+    <string name="resik_setting_auto_clean_sub">Clean safe caches and clutter automatically only while idle and charging</string>
 </resources>

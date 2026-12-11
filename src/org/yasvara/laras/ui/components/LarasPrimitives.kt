@@ -229,6 +229,7 @@ fun LarasCollapsibleCard(
     summary: String? = null,
     summaryColor: Color? = null,
     leadingIcon: ImageVector? = null,
+    leading: (@Composable () -> Unit)? = null,
     checked: Boolean? = null,
     onCheckedChange: ((Boolean) -> Unit)? = null,
     trailingActions: (@Composable RowScope.() -> Unit)? = null,
@@ -247,7 +248,9 @@ fun LarasCollapsibleCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (leadingIcon != null) {
+                if (leading != null) {
+                    leading()
+                } else if (leadingIcon != null) {
                     Icon(
                         leadingIcon,
                         contentDescription = null,

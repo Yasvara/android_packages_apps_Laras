@@ -139,6 +139,7 @@ private fun navLinksFor(group: SystemGroup): List<NavLink> = when (group) {
     SystemGroup.STYLE -> emptyList()
     SystemGroup.APPS -> listOf(
         NavLink(R.string.updates_title, R.string.updates_entry_summary, Route.AppUpdates()),
+        NavLink(R.string.resik_title, R.string.resik_entry_summary, Route.Resik()),
     )
     SystemGroup.DISPLAY -> listOf(
         NavLink(R.string.pijar_title, R.string.pijar_entry_summary, Route.Brightness),
@@ -146,6 +147,7 @@ private fun navLinksFor(group: SystemGroup): List<NavLink> = when (group) {
     SystemGroup.POWER -> listOf(
         NavLink(R.string.lelap_apps_title, R.string.lelap_apps_entry_summary, Route.LelapApps),
         NavLink(R.string.padat_title, R.string.padat_entry_summary, Route.Padat()),
+        NavLink(R.string.resik_title, R.string.resik_entry_summary, Route.Resik()),
     )
     SystemGroup.SOUND -> listOf(
         NavLink(R.string.nada_title, R.string.nada_entry_summary, Route.Nada),

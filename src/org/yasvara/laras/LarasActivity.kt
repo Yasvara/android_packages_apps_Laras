@@ -23,6 +23,7 @@ import org.yasvara.laras.debug.ColorDebug
 import org.yasvara.laras.debug.SeamSpike
 import org.yasvara.laras.samar.SamarTile
 import org.yasvara.laras.tempel.TempelTile
+import org.yasvara.laras.tiles.ResikTile
 import org.yasvara.laras.ui.LarasApp
 import org.yasvara.laras.ui.Route
 import org.yasvara.laras.ui.theme.LarasTheme
@@ -58,6 +59,7 @@ class LarasActivity : ComponentActivity() {
         ACTION_WIFI_REGION -> Route.WifiRegion
         ACTION_PADAT -> Route.Padat(intent.getStringExtra(EXTRA_PACKAGE)?.takeIf { it.isNotEmpty() })
         ACTION_PASANG -> Route.Pasang
+        ACTION_RESIK -> Route.Resik(intent.getStringExtra(EXTRA_PACKAGE)?.takeIf { it.isNotEmpty() })
         ACTION_LAYANG -> Route.Group(SystemGroup.MULTITASKING)
         ACTION_SAMAR -> Route.Samar
         ACTION_TEMPEL -> Route.Tempel
@@ -72,6 +74,7 @@ class LarasActivity : ComponentActivity() {
             when (comp?.className) {
                 SamarTile::class.java.name -> Route.Samar
                 TempelTile::class.java.name -> Route.Tempel
+                ResikTile::class.java.name -> Route.Resik()
                 else -> Route.Akar()
             }
         }
@@ -90,6 +93,7 @@ class LarasActivity : ComponentActivity() {
         private const val ACTION_WIFI_REGION = "org.yasvara.laras.action.WIFI_REGION"
         private const val ACTION_PADAT = "org.yasvara.laras.action.PADAT"
         private const val ACTION_PASANG = "org.yasvara.laras.action.PASANG"
+        const val ACTION_RESIK = "org.yasvara.laras.action.RESIK"
         private const val ACTION_LAYANG = "org.yasvara.laras.action.LAYANG"
         private const val EXTRA_PACKAGE = "package"
     }

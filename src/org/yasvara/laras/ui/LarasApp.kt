@@ -53,6 +53,7 @@ import org.yasvara.laras.ui.keyboard.KetikFlagEditorScreen
 import org.yasvara.laras.ui.lelap.LelapAppsScreen
 import org.yasvara.laras.ui.padat.PadatScreen
 import org.yasvara.laras.ui.pasang.PasangScreen
+import org.yasvara.laras.ui.resik.ResikScreen
 import org.yasvara.laras.ui.preview.LocalKeyguardRenderer
 import org.yasvara.laras.ui.preview.LockView
 import org.yasvara.laras.ui.preview.rememberDeviceState
@@ -109,6 +110,7 @@ sealed interface Route {
     data object KetikFlags : Route { override val id = "ketik_flags" }
     data class Padat(val focus: String? = null) : Route { override val id = "padat:${focus.orEmpty()}" }
     data object Pasang : Route { override val id = "pasang" }
+    data class Resik(val focus: String? = null) : Route { override val id = "resik:${focus.orEmpty()}" }
     data object Samar : Route { override val id = "samar" }
     data object Tempel : Route { override val id = "tempel" }
 
@@ -137,6 +139,7 @@ sealed interface Route {
                 "ketik_flags" -> KetikFlags
                 "padat" -> Padat(arg.takeIf { it.isNotEmpty() && it != id })
                 "pasang" -> Pasang
+                "resik" -> Resik(arg.takeIf { it.isNotEmpty() && it != id })
                 "samar" -> Samar
                 "tempel" -> Tempel
                 "updates" -> AppUpdates(arg.takeIf { it.isNotEmpty() && it != id })
@@ -293,6 +296,7 @@ fun LarasApp(
                     entry<Route.KetikFlags> { KetikFlagEditorScreen(onBack = back) }
                     entry<Route.Padat> { route -> PadatScreen(onBack = back, focus = route.focus) }
                     entry<Route.Pasang> { PasangScreen(onBack = back) }
+                    entry<Route.Resik> { route -> ResikScreen(onBack = back, focus = route.focus, onOpenPadat = { open(Route.Padat()) }) }
                     entry<Route.Samar> { SamarScreen(onBack = back) }
                     entry<Route.Tempel> { TempelScreen(onBack = back) }
                     entry<Route.Changed> {
