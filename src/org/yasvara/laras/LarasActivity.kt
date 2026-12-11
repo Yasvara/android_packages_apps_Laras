@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.yasvara.laras.catalog.Surface
 import org.yasvara.laras.catalog.SystemGroup
+import org.yasvara.laras.data.integrity.KeyboxRotationJobService
 import org.yasvara.laras.debug.ColorDebug
 import org.yasvara.laras.debug.SeamSpike
 import org.yasvara.laras.samar.SamarTile
@@ -35,6 +36,8 @@ class LarasActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Idempotent: the renewal job re-checks the shared expiry policy on every run.
+        KeyboxRotationJobService.syncSchedule(this)
         SeamSpike.handle(this, intent)
         ColorDebug.handle(this, intent)
         startRoute = routeFromIntent(intent)

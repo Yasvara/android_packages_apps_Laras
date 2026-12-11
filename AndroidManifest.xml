@@ -537,6 +537,12 @@
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- RKP keybox renewal: sleeps until the certificate's expiry margin, then re-arms. -->
+        <service
+            android:name=".data.integrity.KeyboxRotationJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Quick Settings tile for launching Resik Storage Maintenance. -->
         <service
             android:name=".tiles.ResikTile"

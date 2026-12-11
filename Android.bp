@@ -112,6 +112,15 @@ filegroup {
     visibility: ["//vendor:__subpackages__"],
 }
 
+// The CBOR codec used by RKP v2 provisioning, free of Android APIs, for host tests.
+filegroup {
+    name: "Laras-rkp-srcs",
+    srcs: [
+        "src/org/yasvara/laras/data/integrity/RkpCbor.kt",
+    ],
+    visibility: ["//vendor:__subpackages__"],
+}
+
 // Depth Studio's saved-project and build formats and the build's image maths,
 // free of the model runtime, for host tests.
 filegroup {

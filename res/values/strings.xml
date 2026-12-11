@@ -362,7 +362,13 @@
     <string name="keybox_sync_failed">Keybox sync failed: %1$s</string>
     <string name="keybox_operation_failed">Keybox operation failed. Check its status before trying again.</string>
     <string name="keybox_deleted">Keybox deleted</string>
-    <string name="keybox_check_failed">Couldn\u2019t check revocation: %1$s</string>    <string name="keybox_delete_title">Delete keybox?</string>
+    <string name="keybox_check_failed">Couldn\u2019t check revocation: %1$s</string>
+    <string name="keybox_auto_renew">Auto-renew RKP keybox</string>
+    <string name="keybox_auto_renew_hint">Provisions a fresh RKP keybox through the KeyMint TA before this one expires. Requires root and network.</string>
+    <string name="keybox_renew_now">Renew now</string>
+    <string name="keybox_renewed">RKP keybox renewed. Restart Play Services to apply.</string>
+    <string name="keybox_renew_failed">Couldn\u2019t renew the RKP keybox: %1$s</string>
+    <string name="keybox_delete_title">Delete keybox?</string>
     <string name="keybox_delete_body">Target apps go back to the device\u2019s own attestation. You can import it again later.</string>
     <string name="keybox_problem_empty">The file is empty</string>
     <string name="keybox_problem_not_xml">This doesn\u2019t look like a keybox.xml</string>

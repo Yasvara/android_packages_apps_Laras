@@ -32,6 +32,11 @@ object IntegrityKeys {
     /** Per-package patch-date override: {package|"*": "YYYY-MM-DD"}. */
     const val TS_PATCH_OVERRIDE = YasvaraIntegrityContract.SECURE_TRICKY_PATCH_OVERRIDE
 
+    /** Laras-owned RKP keybox renewal state (the policy constants live in the Rust contract). */
+    const val RKP_AUTO_ROTATE = "yasvara_rkp_auto_rotate"
+    const val RKP_LAST_ATTEMPT = "yasvara_rkp_last_attempt"
+    const val RKP_LAST_RESULT = "yasvara_rkp_last_result"
+
     const val MODE_AUTO = 0
     const val MODE_FULL = 1
     const val MODE_MODEL_ONLY = 2

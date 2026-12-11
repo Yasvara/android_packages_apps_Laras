@@ -111,6 +111,8 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onOpenKowx = { showProviderWebView = true },
             onCancelSync = viewModel::cancelKeyboxSync,
             onOpenKowxExternal = openKowxExternal,
+            onRenew = viewModel::renewRkpKeybox,
+            onAutoRotate = viewModel::setRkpAutoRotate,
         )
         null -> Unit
     }

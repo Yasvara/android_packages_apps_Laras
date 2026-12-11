@@ -44,6 +44,9 @@ data class KeyboxUi(
     val suggestBrowser: Boolean = false,
     /** True while the private key still sits in Settings (service unreachable). */
     val interim: Boolean = false,
+    /** RKP keybox auto-renewal toggle and the in-flight manual renewal. */
+    val autoRotate: Boolean = false,
+    val renewing: Boolean = false,
 )
 
 data class CheckUi(val running: Boolean = false, val report: IntegrityReport? = null)

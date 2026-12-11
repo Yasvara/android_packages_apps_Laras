@@ -1142,6 +1142,8 @@ internal fun KeyboxSheet(
     onOpenKowx: () -> Unit,
     onCancelSync: () -> Unit,
     onOpenKowxExternal: () -> Unit,
+    onRenew: () -> Unit,
+    onAutoRotate: (Boolean) -> Unit,
 ) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     var confirmSource by rememberSaveable { mutableStateOf<KeyboxSource?>(null) }
@@ -1295,6 +1297,39 @@ internal fun KeyboxSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
+        }
+
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(ui.autoRotate, enabled = !ui.busy, role = Role.Switch, onValueChange = onAutoRotate)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.keybox_auto_renew), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.keybox_auto_renew_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            CheckSwitch(ui.autoRotate, enabled = !ui.busy)
+        }
+
+        OutlinedButton(
+            onClick = onRenew,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("keybox_renew_button"),
+            shape = CircleShape,
+            enabled = !ui.busy && !ui.renewing,
+        ) {
+            if (ui.renewing) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.keybox_renew_now))
+            }
         }
 
         if (info != null) {

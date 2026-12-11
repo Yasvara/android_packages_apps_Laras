@@ -427,6 +427,18 @@ class RootRepository(private val context: Context) {
         parseExecResult(raw)
     }
 
+    /**
+     * Runs the KeyMint TA RKP v2 exchange as root through the root service. Arguments are
+     * lowercase hex; only a public COSE key reaches the TA, never a private key.
+     */
+    suspend fun provisionRkpTa(challengeHex: String, xHex: String, yHex: String): ExecOutput =
+        withContext(Dispatchers.IO) {
+            val raw = call("1\nroot service unavailable", "provisionRkpTa") {
+                it.provisionRkpTa(challengeHex, xHex, yHex) ?: "1\nempty response"
+            }
+            parseExecResult(raw)
+        }
+
     fun labelOf(pkg: String): String = try {
         pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
     } catch (_: PackageManager.NameNotFoundException) {

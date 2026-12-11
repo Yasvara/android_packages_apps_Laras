@@ -34,6 +34,8 @@ import org.yasvara.laras.data.integrity.IntegrityChecker
 import org.yasvara.laras.data.integrity.IntegrityKeys
 import org.yasvara.laras.data.integrity.KeyboxImport
 import org.yasvara.laras.data.integrity.KeyboxRepository
+import org.yasvara.laras.data.integrity.KeyboxRotation
+import org.yasvara.laras.data.integrity.KeyboxRotationJobService
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifRepository
 import org.yasvara.laras.data.integrity.PifUpdate
@@ -41,6 +43,7 @@ import org.yasvara.laras.data.integrity.PlayServices
 import org.yasvara.laras.data.integrity.Revocation
 import org.yasvara.laras.data.integrity.SecureStore
 import org.yasvara.laras.data.integrity.TargetsRepository
+import org.yasvara.laras.data.root.RootRepository
 
 class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     private val store = SecureStore(app.contentResolver)
@@ -92,6 +95,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                                 info = info,
                                 revocation = revocation,
                                 enabled = store.getBoolean(IntegrityKeys.TS_ENABLED, true),
+                                autoRotate = KeyboxRotation(store).enabled(),
                                 interim = info != null &&
                                     keybox.custody() == KeyboxRepository.Custody.INTERIM,
                             ),
@@ -292,6 +296,44 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         write(autoHandledByService = true) { store.putBoolean(IntegrityKeys.TS_ENABLED, on) }
     }
 
+    /**
+     * Opt-in for scheduled RKP renewal. The job is idempotent and keeps running even when
+     * this is off (it exits immediately); enabling only flips the stored policy.
+     */
+    fun setRkpAutoRotate(on: Boolean) {
+        _state.update { it.copy(keybox = it.keybox.copy(autoRotate = on)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            KeyboxRotation(store).setEnabled(on)
+            KeyboxRotationJobService.syncSchedule(app)
+        }
+    }
+
+    /** Manual renewal through the KeyMint TA; validates via Rust and installs atomically. */
+    fun renewRkpKeybox() = keyboxOperation {
+        _state.update { it.copy(keybox = it.keybox.copy(renewing = true)) }
+        val result = withContext(Dispatchers.IO) {
+            KeyboxRotation(store).rotate(keybox, RootRepository(app))
+        }
+        when (result) {
+            is KeyboxRotation.Result.Rotated -> {
+                PlayServices.markRestartNeeded(autoHandledByService = true)
+                KeyboxRotationJobService.syncSchedule(app)
+                val revocation = withContext(Dispatchers.IO) { keybox.checkRevocation(force = true) }
+                _state.update {
+                    it.copy(check = CheckUi(), keybox = it.keybox.copy(
+                        info = result.info, revocation = revocation, renewing = false,
+                        interim = false, suggestBrowser = false,
+                        notice = Notice(app.getString(R.string.keybox_renewed))))
+                }
+            }
+            is KeyboxRotation.Result.Failed ->
+                _state.update { it.copy(keybox = it.keybox.copy(renewing = false,
+                    notice = Notice(app.getString(R.string.keybox_renew_failed, result.detail), error = true))) }
+            KeyboxRotation.Result.Skipped ->
+                _state.update { it.copy(keybox = it.keybox.copy(renewing = false)) }
+        }
+    }
+
     fun importKeybox(uri: Uri) = keyboxOperation {
         val text = withContext(Dispatchers.IO) {
             app.contentResolver.openInputStream(uri)?.use {
@@ -395,7 +437,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 keyboxNotice(app.getString(R.string.keybox_operation_failed), error = true)
             } finally {
-                _state.update { it.copy(keybox = it.keybox.copy(busy = false, syncing = false, checking = false)) }
+                _state.update { it.copy(keybox = it.keybox.copy(busy = false, syncing = false, checking = false, renewing = false)) }
                 KEYBOX_OPERATION.unlock()
             }
         }
