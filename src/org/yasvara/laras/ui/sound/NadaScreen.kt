@@ -4,6 +4,8 @@
  */
 package org.yasvara.laras.ui.sound
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -45,8 +47,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -77,8 +83,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -120,11 +128,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.yasvara.laras.R
 import org.yasvara.laras.data.sound.NadaShortcuts
 import org.yasvara.laras.ui.components.CheckSwitch
+import org.yasvara.laras.ui.components.ChoiceGroup
+import org.yasvara.laras.ui.components.LarasBadge
 import org.yasvara.laras.ui.components.LarasCollapsibleCard
+import org.yasvara.laras.ui.components.LarasFilterRow
 import org.yasvara.laras.ui.components.LarasHeroBadge
 import org.yasvara.laras.ui.components.LarasHeroSurface
 import org.yasvara.laras.ui.components.LarasMarkKind
@@ -148,15 +160,24 @@ private class Preset(val name: String, val spec: String, val routes: Set<String>
 
 private val BUILT_IN = listOf(
     Preset("Reference", "on:0", emptySet(), "Bit-exact: the engine does not touch the audio."),
-    Preset("Speaker · balanced",
-        "on:1|eq.on:1|eq.bands:pk/566/4.7/3.63,pk/4398/-11/1.64,pk/8930/5.2/1.74,pk/12000/3.9/1.66|" +
-            "bass.on:1|bass.gain:0|bass.cut:350|bass.harm:100",
-        setOf("spk"), "Measured on this phone: deviation 600 Hz–10.5 kHz 5.6 → 2.2 dB (the +9.5 dB peak at " +
-            "4.4 kHz cut, the top octave lifted); bass below 350 Hz replaced by its overtones. 5.6 dB quieter."),
-    Preset("Speaker · loud",
-        "on:1|eq.on:1|eq.bands:pk/4398/-8/1.64|bass.on:1|bass.gain:0|bass.cut:350|bass.harm:100",
-        setOf("spk"), "Measured on this phone: no boosts, same level as off (−0.5 dB); deviation 5.6 → 4.0 dB, " +
-            "distortion unchanged; bass below 350 Hz replaced by its overtones."),
+    Preset("Speaker · natural crispy",
+        "on:1|pre.auto:1|eq.on:1|eq.bands:pk/520/3.4/1.35,pk/1150/-1.0/1.20,pk/2850/-1.5/1.50,pk/6200/0.9/2.20,pk/9800/3.4/1.35|" +
+            "dyneq.on:1|dyneq.1.freq:460|dyneq.1.q:1.2|dyneq.1.threshold:-20|dyneq.1.range:-2.5|dyneq.1.attack:5|dyneq.1.release:100|" +
+            "dyneq.2.freq:3000|dyneq.2.q:1.6|dyneq.2.threshold:-22|dyneq.2.range:-2.5|dyneq.2.attack:4|dyneq.2.release:100|" +
+            "dyneq.3.range:0|dyneq.4.range:0|" +
+            "bass.on:1|bass.freq:150|bass.gain:0.0|bass.harm:28|bass.cut:230|" +
+            "exc.on:1|exc.amount:28|exc.freq:4800|" +
+            "mbc.on:1|mbc.xlow:320|mbc.xhigh:3500|mbc.threshold:-20.0|mbc.ratio:2.4|mbc.attack:10.0|mbc.release:110|" +
+            "mbc.makeup:2.0|mbc.auto_makeup:1|mbc.adapt_rel:1|" +
+            "loud.on:1|loud.target:-13.0|loud.max:7.5|loud.speed:2.5|" +
+            "out.gain:2.2|lim.ceiling:-0.3|lim.release:65|lim.adapt_rel:1",
+        setOf("spk"), "Measured on this phone: 5-band cut-first EQ (630 Hz–11.5 kHz SD 3.2 → 2.3 dB) with 520 Hz body fill, " +
+            "2.85 kHz anti-harshness pocket, 6.2–9.8 kHz air lift, 4.8 kHz Exciter, protective DynEQ, 3-band MBC & -13 LUFS levelling."),
+    Preset("Speaker · pure clean",
+        "on:1|pre.auto:1|eq.on:1|eq.bands:pk/520/3.2/1.35,pk/1150/-0.8/1.20,pk/2850/-1.2/1.50,pk/6200/0.8/2.20,pk/9800/3.2/1.35|" +
+            "bass.on:1|bass.freq:150|bass.gain:0.0|bass.harm:22|bass.cut:230|" +
+            "lim.ceiling:-0.5|lim.release:80|lim.adapt_rel:1",
+        setOf("spk"), "Measured on this phone: transparent 5-band EQ correction with subtle bass overtones and zero compression."),
     Preset("TOZO AeroSound6 Pro",
         "on:1|eq.on:1|eq.bands:ls/29/-3.9/0.54,pk/458/1.1/0.77,pk/2041/-0.8/1.08,pk/9420/-5.1/1.26",
         setOf("bt"), "A listener's TOZO-app tune for these earbuds, matched within 0.13 dB rms from 20 Hz " +
@@ -168,7 +189,9 @@ private val BUILT_IN = listOf(
         "Narrower loudness range for quiet listening. Changes the dynamics on purpose."),
 )
 
-private fun engineKeys(v: Map<String, String>) = v.filterKeys { !it.startsWith(Nada.DOLBY) }
+private fun isHwDspKey(key: String): Boolean = key.startsWith(Nada.DOLBY) || key.startsWith("hw.")
+
+private fun engineKeys(v: Map<String, String>) = v.filterKeys { !isHwDspKey(it) }
 
 /**
  * Processor effects with:
@@ -176,6 +199,7 @@ private fun engineKeys(v: Map<String, String>) = v.filterKeys { !it.startsWith(N
  * - Sticky Animated Bento Route Cards (Speaker, Wired, USB, Bluetooth, Other);
  * - Collapsible accordion effect cards and collapsible Advanced parametric band controls.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NadaScreen(onBack: () -> Unit, app: String? = null) {
     val context = LocalContext.current
@@ -192,12 +216,18 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
     var state by remember { mutableStateOf("") }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importSpecDraft by remember { mutableStateOf("") }
+    var importNameDraft by remember { mutableStateOf("") }
     var expandedGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var presetsOpen by rememberSaveable { mutableStateOf(false) }
     var diagOpen by rememberSaveable { mutableStateOf(false) }
     var drawerEnabled by remember { mutableStateOf(NadaShortcuts.isDrawerEnabled(context)) }
     val store = remember { context.getSharedPreferences("nada_presets", Context.MODE_PRIVATE) }
     var saved by remember { mutableStateOf(store.all.mapValues { it.value.toString() }.toSortedMap()) }
+    val coroutineScope = rememberCoroutineScope()
+    var previewCoordMode by rememberSaveable { mutableIntStateOf(1) }
+    var pendingCoordMode by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(nada, isPreview) {
         if (nada == null) {
@@ -233,11 +263,11 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
             withContext(Dispatchers.IO) { runCatching { nada.setProfile(scope, Nada.encode(v)) }.onFailure { Log.w(TAG, "set", it) } }
         }
     }
-    LaunchedEffect(nada, isPreview, scope, route, values) {
+    LaunchedEffect(nada, isPreview, scope, route, values, previewCoordMode) {
         if (nada == null) {
             if (isPreview) {
                 val activeRoute = scope.takeIf { it in Nada.ROUTES } ?: route.ifEmpty { "spk" }
-                state = previewNadaState(activeRoute, values)
+                state = previewNadaState(activeRoute, values, previewCoordMode)
             }
             return@LaunchedEffect
         }
@@ -256,13 +286,34 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
                 .onFailure { Log.w(TAG, "import", it) }
         }
     }
+    val pickProfile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty().trim()
+            }.onSuccess { text ->
+                if (text.isNotBlank()) {
+                    importSpecDraft = normalizeImportedSpec(text)
+                    if (importNameDraft.isBlank()) {
+                        importNameDraft = uri.lastPathSegment
+                            ?.substringAfterLast('/')
+                            ?.substringBeforeLast('.')
+                            ?.take(32)
+                            .orEmpty()
+                    }
+                }
+            }.onFailure { Log.w(TAG, "importProfile", it) }
+        }
+    }
     fun updateValues(next: Map<String, String>) {
         values = next
         if (isPreview) previewProfiles = previewProfiles + (scope to next)
     }
     fun set(k: String, v: String) = updateValues(values + (k to v))
+    fun setAll(updates: Map<String, String>) = updateValues(values + updates)
     fun reset(k: String) = updateValues(values - k)
-    fun apply(spec: String) = updateValues(values.filterKeys { it.startsWith(Nada.DOLBY) } + Nada.decode(spec))
+    fun apply(spec: String) = updateValues(
+        values.filterKeys(::isHwDspKey) + Nada.decode(spec).filterKeys { !isHwDspKey(it) }
+    )
 
     Page(
         title = stringResource(R.string.nada_title),
@@ -309,12 +360,31 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
             return@Page
         }
         val master = (values["on"]?.toFloatOrNull() ?: 0f) != 0f
+        val parsedCoordMode = parseStateValue(state, "dsp_coord_mode")?.toIntOrNull()
+        val parsedCoordState = parseStateValue(state, "dsp_coord_state")
+        val effectiveCoordMode = if (isPreview) previewCoordMode else (pendingCoordMode ?: parsedCoordMode)
         item(key = "master") {
             MasterCard(
                 s = s,
                 values = values,
                 state = state,
                 route = scope.takeIf { it in Nada.ROUTES } ?: route,
+                coordMode = effectiveCoordMode,
+                coordState = parsedCoordState,
+                onSelectCoordMode = { mode ->
+                    if (isPreview) {
+                        previewCoordMode = mode
+                    } else if (nada != null) {
+                        pendingCoordMode = mode
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                invokeSetDspCoordMode(nada, mode)
+                                state = runCatching { nada.state }.getOrDefault(state)
+                            }
+                            pendingCoordMode = null
+                        }
+                    }
+                },
                 onSelectEffect = { groupId -> expandedGroup = if (expandedGroup == groupId) null else groupId },
                 set = ::set,
                 reset = ::reset,
@@ -345,25 +415,88 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
                 onToggleExpand = { presetsOpen = !presetsOpen },
                 modifier = Modifier.padding(bottom = 6.dp),
             ) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    shown.forEach { p ->
-                        PresetChip(p.name, engine == Nada.decode(p.spec), onClick = { apply(p.spec) },
-                            onLongClick = { info = p.name to p.source })
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        shown.forEach { p ->
+                            PresetChip(
+                                name = p.name,
+                                selected = engine == Nada.decode(p.spec),
+                                onClick = { apply(p.spec) },
+                                onLongClick = { info = p.name to p.source },
+                            )
+                        }
                     }
-                    saved.forEach { (name, spec) ->
-                        PresetChip(name, engine == Nada.decode(spec), onClick = { apply(spec) },
-                            onLongClick = {
-                                store.edit().remove(name).apply()
-                                saved = store.all.mapValues { it.value.toString() }.toSortedMap()
-                            })
+                    if (saved.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.nada_presets_saved),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            saved.forEach { (name, spec) ->
+                                PresetChip(
+                                    name = name,
+                                    selected = engine == Nada.decode(spec),
+                                    onClick = { apply(spec) },
+                                    onLongClick = {
+                                        store.edit().remove(name).apply()
+                                        saved = store.all.mapValues { it.value.toString() }.toSortedMap()
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.nada_preset_deleted, name),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                )
+                            }
+                        }
                     }
-                    TextButton(onClick = { saving = true }) { Text(stringResource(R.string.nada_preset_save)) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PresetActionButton(
+                            icon = Icons.Rounded.Add,
+                            label = stringResource(R.string.nada_preset_save),
+                            modifier = Modifier.weight(1f),
+                            onClick = { saving = true },
+                        )
+                        PresetActionButton(
+                            icon = Icons.Rounded.Download,
+                            label = stringResource(R.string.nada_preset_import),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                                    ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                val cleaned = normalizeImportedSpec(clip)
+                                importSpecDraft = if (cleaned.contains(':')) cleaned else ""
+                                importNameDraft = ""
+                                importing = true
+                            },
+                        )
+                        PresetActionButton(
+                            icon = Icons.Rounded.ContentCopy,
+                            label = stringResource(R.string.nada_preset_export),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Nada profile", Nada.encode(engine)))
+                                Toast.makeText(context, R.string.nada_preset_exported, Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.nada_presets_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(
-                    stringResource(R.string.nada_presets_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         val effects = s.groups.filter { it.id != "main" }
@@ -381,6 +514,7 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
                     onInfo = { info = group.title to group.summary },
                     onImport = { pick.launch(arrayOf("audio/*")) },
                     set = ::set,
+                    setAll = ::setAll,
                     reset = ::reset,
                 )
             }
@@ -421,6 +555,65 @@ fun NadaScreen(onBack: () -> Unit, app: String? = null) {
                 }) { Text(stringResource(android.R.string.ok)) }
             },
             dismissButton = { TextButton(onClick = { saving = false }) { Text(stringResource(android.R.string.cancel)) } })
+    }
+    if (importing) {
+        AlertDialog(
+            onDismissRequest = { importing = false },
+            title = { Text(stringResource(R.string.nada_preset_import_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = importNameDraft,
+                        onValueChange = { importNameDraft = it.take(32) },
+                        label = { Text(stringResource(R.string.nada_preset_name_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = importSpecDraft,
+                        onValueChange = { importSpecDraft = it },
+                        label = { Text(stringResource(R.string.nada_preset_spec_hint)) },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        onClick = { pickProfile.launch(arrayOf("text/plain", "*/*")) },
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Icon(Icons.Rounded.Download, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.nada_preset_import_file))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = importSpecDraft.isNotBlank(),
+                    onClick = {
+                        val cleaned = normalizeImportedSpec(importSpecDraft)
+                        val decoded = runCatching { Nada.decode(cleaned) }.getOrDefault(emptyMap())
+                            .filterKeys { k -> !isHwDspKey(k) && (schema?.params?.containsKey(k) != false) }
+                        if (decoded.isEmpty()) {
+                            Toast.makeText(context, R.string.nada_preset_import_invalid, Toast.LENGTH_SHORT).show()
+                        } else {
+                            val canonical = Nada.encode(decoded)
+                            apply(canonical)
+                            val presetName = importNameDraft.trim()
+                            if (presetName.isNotEmpty()) {
+                                store.edit().putString(presetName, canonical).apply()
+                                saved = store.all.mapValues { it.value.toString() }.toSortedMap()
+                            }
+                            Toast.makeText(context, R.string.nada_preset_imported, Toast.LENGTH_SHORT).show()
+                            importing = false
+                        }
+                    },
+                ) { Text(stringResource(android.R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { importing = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -565,15 +758,83 @@ private fun NadaRouteBentoRow(
     }
 }
 
+private fun normalizeImportedSpec(raw: String): String {
+    val line = raw.lineSequence()
+        .map { it.trim() }
+        .firstOrNull { it.isNotEmpty() && it.contains(':') && !it.startsWith("#") }
+        ?: raw.trim()
+    val stripped = line.removePrefix("nada_cfg=").trim().trim('"', '\'')
+    val firstTok = stripped.substringBefore('|')
+    return if (!firstTok.contains(':') && stripped.contains('|')) stripped.substringAfter('|') else stripped
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PresetChip(name: String, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.45f),
+        ),
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Text(name, Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = scheme.onSecondaryContainer,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetActionButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = scheme.surfaceContainerHighest.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -588,6 +849,9 @@ private fun MasterCard(
     values: Map<String, String>,
     state: String,
     route: String,
+    coordMode: Int?,
+    coordState: String?,
+    onSelectCoordMode: (Int) -> Unit,
     onSelectEffect: (String) -> Unit,
     set: (String, String) -> Unit,
     reset: (String) -> Unit,
@@ -703,6 +967,42 @@ private fun MasterCard(
                     StatusLine(if (tone == Tone.GOOD) Icons.Rounded.CheckCircle else Icons.Rounded.Warning, tone, text)
                 }
 
+                if (coordState != "no_hw" && (coordMode != null || coordState != null)) {
+                    val activeMode = (coordMode ?: 0).coerceIn(0, 2)
+                    val (badgeTone, badgeText) = coordStatusBadge(coordState, activeMode)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.nada_coord_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = content.copy(alpha = 0.85f),
+                            )
+                            LarasBadge(
+                                text = badgeText,
+                                tone = badgeTone,
+                                pill = true,
+                            )
+                        }
+                        ChoiceGroup(
+                            options = listOf(0, 1, 2),
+                            selected = activeMode,
+                            label = { mode ->
+                                when (mode) {
+                                    0 -> stringResource(R.string.nada_coord_off)
+                                    1 -> stringResource(R.string.nada_coord_coop)
+                                    else -> stringResource(R.string.nada_coord_exclusive)
+                                }
+                            },
+                            onSelect = onSelectCoordMode,
+                        )
+                    }
+                }
+
                 AnimatedVisibility(visible = showPreamp) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val (tone, text) = fidelity(s, values)
@@ -738,6 +1038,51 @@ private fun fidelity(s: Nada.Schema, v: Map<String, String>): Pair<Tone, String>
 
 private fun dump(state: String) = state.lines().filter { it.startsWith("insert ") }.map { line ->
     line.split(' ').mapNotNull { val kv = it.split('=', limit = 2); if (kv.size == 2) kv[0] to kv[1] else null }.toMap()
+}
+
+private fun parseStateValue(state: String, key: String): String? {
+    for (line in state.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) continue
+        if (trimmed.startsWith("$key ")) {
+            return trimmed.substring(key.length + 1).trim().substringBefore(' ')
+        }
+        if (trimmed.startsWith("$key=")) {
+            return trimmed.substring(key.length + 1).trim().substringBefore(' ')
+        }
+        for (tok in trimmed.split(' ')) {
+            if (tok.startsWith("$key=")) {
+                return tok.substring(key.length + 1)
+            }
+        }
+    }
+    return null
+}
+
+private fun invokeSetDspCoordMode(nada: INadaManager, mode: Int) {
+    runCatching {
+        nada.javaClass.getMethod("setDspCoordMode", Int::class.javaPrimitiveType).invoke(nada, mode)
+    }.onFailure { firstErr ->
+        runCatching {
+            Nada::class.java.getMethod("setDspCoordMode", Int::class.javaPrimitiveType).invoke(null, mode)
+        }.onFailure {
+            Log.w(TAG, "setDspCoordMode($mode) failed", firstErr)
+        }
+    }
+}
+
+@Composable
+private fun coordStatusBadge(coordState: String?, mode: Int): Pair<Tone, String> = when (coordState) {
+    "coop_active" -> Tone.GOOD to stringResource(R.string.nada_coord_state_coop_active)
+    "coop_idle" -> Tone.NEUTRAL to stringResource(R.string.nada_coord_state_coop_idle)
+    "exclusive_hw" -> Tone.WARN to stringResource(R.string.nada_coord_state_exclusive_hw)
+    "exclusive_sw" -> Tone.GOOD to stringResource(R.string.nada_coord_state_exclusive_sw)
+    "off" -> Tone.NEUTRAL to stringResource(R.string.nada_coord_state_off)
+    else -> when (mode) {
+        1 -> Tone.NEUTRAL to stringResource(R.string.nada_coord_state_coop_idle)
+        2 -> Tone.GOOD to stringResource(R.string.nada_coord_state_exclusive_sw)
+        else -> Tone.NEUTRAL to stringResource(R.string.nada_coord_state_off)
+    }
 }
 
 private fun pathLine(state: String, route: String): String? {
@@ -798,18 +1143,29 @@ private fun EffectCard(
     onInfo: () -> Unit,
     onImport: () -> Unit,
     set: (String, String) -> Unit,
+    setAll: (Map<String, String>) -> Unit,
     reset: (String) -> Unit,
 ) {
     val sw = group.switchParam()
     val on = sw == null || (values[sw.key]?.toFloatOrNull() ?: sw.def) != 0f
     val kindBadge = badge(group.kind)
+    val effectPresets = remember(group.id) { effectPresetsFor(group.id) }
+    val defaults = remember(group) { group.params.associate { it.key to it.def } }
+    val supportedKeys = remember(group) { group.params.mapTo(HashSet()) { it.key } }
+    val matchedPresetId = remember(effectPresets, values, defaults, supportedKeys) {
+        if (effectPresets.isEmpty()) null else matchEffectPreset(effectPresets, values, defaults, supportedKeys)
+    }
+    val matchedPresetLabel = matchedPresetId?.let { id ->
+        effectPresets.firstOrNull { it.id == id }?.let { stringResource(it.labelRes) }
+    }
     val summaryText = buildList {
         if (!kindBadge.isNullOrBlank()) add(kindBadge)
         if (group.id == "eq" && on) {
             val bandCount = parseBands(values["eq.bands"].orEmpty()).size
-            if (bandCount > 0) add("$bandCount bands active")
+            if (matchedPresetLabel != null) add(matchedPresetLabel)
+            else if (bandCount > 0) add("$bandCount bands active")
         } else if (on && live) {
-            add("Active")
+            add(matchedPresetLabel ?: "Active")
         }
     }.joinToString(" · ")
 
@@ -830,6 +1186,30 @@ private fun EffectCard(
         shape = shape,
         modifier = Modifier.alpha(if (live) 1f else 0.55f),
     ) {
+        if (effectPresets.isNotEmpty() && matchedPresetId != null) {
+            val presetIds = remember(effectPresets, matchedPresetId) {
+                effectPresets.map { it.id } +
+                    if (matchedPresetId == EFFECT_PRESET_CUSTOM) listOf(EFFECT_PRESET_CUSTOM) else emptyList()
+            }
+            LarasFilterRow(
+                options = presetIds,
+                selected = matchedPresetId,
+                label = { id ->
+                    if (id == EFFECT_PRESET_CUSTOM) {
+                        stringResource(R.string.nada_preset_custom)
+                    } else {
+                        stringResource(effectPresets.first { it.id == id }.labelRes)
+                    }
+                },
+                onSelect = { id ->
+                    val preset = effectPresets.firstOrNull { it.id == id } ?: return@LarasFilterRow
+                    val filtered = preset.params.filterKeys { it in supportedKeys }
+                    val updates = if (sw != null && !on) filtered + (sw.key to "1") else filtered
+                    setAll(updates)
+                },
+                showCheckmark = true,
+            )
+        }
         group.params.filter { it !== sw }.forEach { p ->
             ParamControl(p, values, impulses, onImport, set, reset)
         }
@@ -845,6 +1225,66 @@ private fun ParamControl(
     set: (String, String) -> Unit,
     reset: (String) -> Unit,
 ) {
+    when (p.key) {
+        "tube.mode" -> {
+            val cur = (values[p.key]?.toFloatOrNull() ?: p.def).roundToInt().coerceIn(0, 1)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    p.title.ifBlank { stringResource(R.string.nada_tube_mode) },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ChoiceGroup(
+                    options = listOf(0, 1),
+                    selected = cur,
+                    label = { mode ->
+                        stringResource(
+                            if (mode == 0) R.string.nada_tube_mode_warmth
+                            else R.string.nada_tube_mode_drive
+                        )
+                    },
+                    onSelect = { set(p.key, it.toString()) },
+                )
+            }
+            return
+        }
+        "xfeed.mode" -> {
+            val cur = (values[p.key]?.toFloatOrNull() ?: p.def).roundToInt().coerceIn(0, 1)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    p.title.ifBlank { stringResource(R.string.nada_xfeed_mode) },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ChoiceGroup(
+                    options = listOf(0, 1),
+                    selected = cur,
+                    label = { mode ->
+                        stringResource(
+                            if (mode == 0) R.string.nada_xfeed_mode_studio
+                            else R.string.nada_xfeed_mode_externalize
+                        )
+                    },
+                    onSelect = { set(p.key, it.toString()) },
+                )
+            }
+            return
+        }
+        "mbc.auto_makeup", "comp.auto_makeup" -> {
+            SwitchRow(
+                title = p.title.ifBlank { stringResource(R.string.nada_auto_makeup) },
+                checked = (values[p.key]?.toFloatOrNull() ?: p.def) != 0f,
+                onChange = { set(p.key, if (it) "1" else "0") },
+            )
+            return
+        }
+        "mbc.adapt_rel", "comp.adapt_rel", "lim.adapt_rel" -> {
+            SwitchRow(
+                title = p.title.ifBlank { stringResource(R.string.nada_adapt_rel) },
+                checked = (values[p.key]?.toFloatOrNull() ?: p.def) != 0f,
+                onChange = { set(p.key, if (it) "1" else "0") },
+            )
+            return
+        }
+    }
     when (p.type) {
         Nada.Param.BOOL -> SwitchRow(p.title, (values[p.key]?.toFloatOrNull() ?: p.def) != 0f,
             onChange = { set(p.key, if (it) "1" else "0") })
@@ -923,14 +1363,6 @@ private fun graphic(gains: FloatArray) = formatBands(GRAPHIC.mapIndexed { i, f -
 private fun graphicGains(bands: List<Band>): FloatArray? =
     if (bands.size == GRAPHIC.size && bands.withIndex().all { (i, b) -> b.type == "pk" && b.f == GRAPHIC[i] && b.q == GRAPHIC_Q })
         FloatArray(GRAPHIC.size) { bands[it].gain } else null
-
-private val GRAPHIC_PRESETS = listOf(
-    "Flat" to floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
-    "Warm" to floatArrayOf(2f, 2f, 1.5f, 0.5f, 0f, 0f, -0.5f, -1f, -1.5f, -2f),
-    "Vocal" to floatArrayOf(-2f, -1.5f, -1f, 0f, 1.5f, 2f, 2f, 1f, 0f, -1f),
-    "Bright" to floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 1f, 2f, 3f, 3f),
-    "V-shape" to floatArrayOf(4f, 3f, 1.5f, 0f, -1.5f, -1.5f, 0f, 1.5f, 3f, 3.5f),
-)
 
 private fun bandDb(b: Band, f: Double): Double {
     val fs = 48000.0
@@ -1028,11 +1460,6 @@ private fun EqEditor(spec: String, onChange: (String) -> Unit) {
         if (!parametric) {
             if (bands.isNotEmpty() && gains == null) {
                 Text(stringResource(R.string.nada_eq_replace), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GRAPHIC_PRESETS.forEach { (name, preset) ->
-                    FilterChip(selected = gains?.contentEquals(preset) == true, onClick = { onChange(graphic(preset)) }, label = { Text(name) })
-                }
             }
         } else {
             Surface(

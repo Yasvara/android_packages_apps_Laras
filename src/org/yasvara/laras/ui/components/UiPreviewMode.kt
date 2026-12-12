@@ -894,36 +894,72 @@ internal fun previewSamarUi(existing: SamarUi): SamarUi = existing.copy(
 )
 
 internal fun previewNadaSchemaText(): String = listOf(
-    "v\t1",
+    "v\t5",
     "g\tmain\tMaster\tmaster\tMaster switch and headroom control.",
     "g\teq\tEqualizer\ttone\tGraphic and parametric equalizer.",
-    "g\tbass\tBass\tcolour\tSub-bass extension and psychoacoustic overtones.",
-    "g\txfeed\tCrossfeed\tspatial\tNatural headphone crossfeed to reduce ear fatigue.",
+    "g\tbass\tBass\ttone\tSub-bass extension and psychoacoustic overtones.",
+    "g\texc\tExciter\tcolour\tAdds crisp high-frequency harmonics.",
+    "g\ttube\tTube\tcolour\tAsymmetric triode warmth and harmonic saturation.",
+    "g\txfeed\tCrossfeed\tspatial\tNatural headphone crossfeed and externalization.",
     "g\twidth\tStereo width\tspatial\tMid/side stereo stage width adjustment.",
+    "g\tmbc\tMultiband compressor\tdynamics\tThree-band dynamic control.",
     "g\tcomp\tCompressor\tdynamics\tSingle-band dynamic range compression.",
+    "g\tloud\tLoudness levelling\tdynamics\tBS.1770 loudness normalization.",
     "g\tconv\tConvolver\ttone\tImpulse response convolution filter.",
+    "g\tout\tOutput\toutput\tOutput gain, balance, and true-peak limiter.",
     "g\tdolby\tDolby Atmos\tdsp\tHardware DSP spatializer and tuning profile.",
     "p\ton\tmain\tbool\t0\t1\t1\t0\t\tEnable",
     "p\tpre.auto\tmain\tbool\t0\t1\t1\t1\t\tAuto headroom",
-    "p\tpre.gain\tmain\tnum\t-18\t6\t0.5\t0\tdB\tManual preamp",
+    "p\tpre.gain\tmain\tnum\t-24\t0\t0.1\t0\tdB\tManual preamp",
     "p\teq.on\teq\tbool\t0\t1\t1\t0\t\tEnable",
     "p\teq.bands\teq\tbands\t0\t0\t0\t0\t\tBands",
     "p\tbass.on\tbass\tbool\t0\t1\t1\t0\t\tEnable",
-    "p\tbass.gain\tbass\tnum\t0\t12\t0.5\t0\tdB\tBoost",
-    "p\tbass.cut\tbass\tnum\t60\t400\t10\t120\tHz\tCutoff",
-    "p\tbass.harm\tbass\tnum\t0\t100\t5\t0\t%\tHarmonics",
+    "p\tbass.gain\tbass\tnum\t0\t12\t0.5\t4\tdB\tBoost",
+    "p\tbass.freq\tbass\tnum\t40\t200\t5\t100\tHz\tCorner",
+    "p\tbass.harm\tbass\tnum\t0\t100\t1\t0\t%\tPsychoacoustic bass",
+    "p\tbass.cut\tbass\tnum\t0\t300\t5\t0\tHz\tSpeaker low limit",
+    "p\texc.on\texc\tbool\t0\t1\t1\t0\t\tEnable",
+    "p\texc.amount\texc\tnum\t0\t100\t1\t30\t%\tAmount",
+    "p\texc.freq\texc\tnum\t1000\t10000\t100\t3000\tHz\tCorner",
+    "p\ttube.on\ttube\tbool\t0\t1\t1\t0\t\tEnable",
+    "p\ttube.mode\ttube\tenum\t0\t1\t1\t0\tWarmth,Drive\tSaturation mode",
+    "p\ttube.drive\ttube\tnum\t0\t100\t1\t30\t%\tDrive",
     "p\txfeed.on\txfeed\tbool\t0\t1\t1\t0\t\tEnable",
-    "p\txfeed.level\txfeed\tnum\t1\t10\t0.5\t4.5\tdB\tFeed level",
-    "p\txfeed.cut\txfeed\tnum\t300\t1200\t50\t700\tHz\tCutoff",
+    "p\txfeed.mode\txfeed\tenum\t0\t1\t1\t0\tStudio,Externalize\tSpatial mode",
+    "p\txfeed.level\txfeed\tnum\t1\t12\t0.5\t4.5\tdB\tLevel",
+    "p\txfeed.freq\txfeed\tnum\t400\t1200\t50\t700\tHz\tCorner",
     "p\twidth.on\twidth\tbool\t0\t1\t1\t0\t\tEnable",
-    "p\twidth.amount\twidth\tnum\t0\t200\t5\t100\t%\tWidth",
+    "p\twidth.amount\twidth\tnum\t0\t200\t5\t120\t%\tWidth",
+    "p\tmbc.on\tmbc\tbool\t0\t1\t1\t0\t\tEnable",
+    "p\tmbc.xlow\tmbc\tnum\t60\t1000\t10\t200\tHz\tLow band up to",
+    "p\tmbc.xhigh\tmbc\tnum\t1000\t10000\t100\t4000\tHz\tHigh band from",
+    "p\tmbc.threshold\tmbc\tnum\t-50\t0\t0.5\t-24\tdB\tThreshold",
+    "p\tmbc.ratio\tmbc\tnum\t1\t10\t0.1\t2.5\t:1\tRatio",
+    "p\tmbc.attack\tmbc\tnum\t0.5\t100\t0.5\t10\tms\tAttack",
+    "p\tmbc.release\tmbc\tnum\t20\t1000\t5\t150\tms\tRelease",
+    "p\tmbc.makeup\tmbc\tnum\t0\t12\t0.5\t0\tdB\tMake-up gain",
+    "p\tmbc.auto_makeup\tmbc\tbool\t0\t1\t1\t0\t\tAuto make-up gain",
+    "p\tmbc.adapt_rel\tmbc\tbool\t0\t1\t1\t0\t\tAdaptive release",
     "p\tcomp.on\tcomp\tbool\t0\t1\t1\t0\t\tEnable",
-    "p\tcomp.threshold\tcomp\tnum\t-40\t0\t1\t-18\tdB\tThreshold",
-    "p\tcomp.ratio\tcomp\tnum\t1\t10\t0.5\t3\t:1\tRatio",
-    "p\tcomp.makeup\tcomp\tnum\t0\t12\t0.5\t2\tdB\tMakeup gain",
+    "p\tcomp.threshold\tcomp\tnum\t-50\t0\t0.5\t-24\tdB\tThreshold",
+    "p\tcomp.ratio\tcomp\tnum\t1\t20\t0.1\t2\t:1\tRatio",
+    "p\tcomp.attack\tcomp\tnum\t0.1\t100\t0.1\t20\tms\tAttack",
+    "p\tcomp.release\tcomp\tnum\t10\t1000\t5\t200\tms\tRelease",
+    "p\tcomp.makeup\tcomp\tnum\t0\t18\t0.5\t0\tdB\tMake-up gain",
+    "p\tcomp.auto_makeup\tcomp\tbool\t0\t1\t1\t0\t\tAuto make-up gain",
+    "p\tcomp.adapt_rel\tcomp\tbool\t0\t1\t1\t0\t\tAdaptive release",
+    "p\tloud.on\tloud\tbool\t0\t1\t1\t0\t\tEnable",
+    "p\tloud.target\tloud\tnum\t-30\t-8\t0.5\t-18\tLUFS\tTarget",
+    "p\tloud.max\tloud\tnum\t0\t12\t0.5\t6\tdB\tLargest correction",
+    "p\tloud.speed\tloud\tnum\t0.5\t10\t0.5\t3\ts\tReaction time",
     "p\tconv.on\tconv\tbool\t0\t1\t1\t0\t\tEnable",
     "p\tconv.ir\tconv\ttext\t0\t0\t0\t0\t\tImpulse response",
-    "p\tdolby.on\tdolby\tbool\t0\t1\t1\t0\t\tEnable",
+    "p\tout.gain\tout\tnum\t-24\t12\t0.1\t0\tdB\tOutput gain",
+    "p\tout.balance\tout\tnum\t-100\t100\t1\t0\t%\tBalance",
+    "p\tlim.ceiling\tout\tnum\t-6\t0\t0.1\t-1\tdB\tLimiter ceiling",
+    "p\tlim.release\tout\tnum\t10\t500\t5\t80\tms\tLimiter release",
+    "p\tlim.adapt_rel\tout\tbool\t0\t1\t1\t1\t\tAdaptive release",
+    "p\tdolby.on\tdolby\tbool\t0\t1\t1\t1\t\tEnable",
     "p\tdolby.profile\tdolby\tenum\t0\t3\t1\t0\tDynamic,Movie,Music,Voice\tProfile",
 ).joinToString("\n")
 
@@ -934,21 +970,40 @@ internal fun previewNadaProfiles(): Map<String, Map<String, String>> = mapOf(
         "eq.bands" to "pk/566/4.7/3.63,pk/4398/-11/1.64,pk/8930/5.2/1.74,pk/12000/3.9/1.66",
         "bass.on" to "1",
         "bass.gain" to "0",
-        "bass.cut" to "350",
+        "bass.cut" to "300",
         "bass.harm" to "100",
+        "lim.adapt_rel" to "1",
+        "dolby.on" to "1",
     ),
     "bt" to mapOf(
         "on" to "1",
         "eq.on" to "1",
         "eq.bands" to "ls/29/-3.9/0.54,pk/458/1.1/0.77,pk/2041/-0.8/1.08,pk/9420/-5.1/1.26",
+        "tube.on" to "1",
+        "tube.mode" to "0",
+        "tube.drive" to "20",
         "xfeed.on" to "1",
+        "xfeed.mode" to "0",
+        "xfeed.level" to "4.5",
+        "xfeed.freq" to "700",
+        "lim.adapt_rel" to "1",
+        "dolby.on" to "1",
     ),
     "wired" to mapOf(
         "on" to "1",
         "xfeed.on" to "1",
+        "xfeed.mode" to "0",
+        "xfeed.level" to "4.5",
+        "xfeed.freq" to "700",
+        "mbc.auto_makeup" to "1",
+        "mbc.adapt_rel" to "1",
+        "comp.auto_makeup" to "1",
+        "comp.adapt_rel" to "1",
+        "lim.adapt_rel" to "1",
+        "dolby.on" to "0",
     ),
-    "usb" to mapOf("on" to "0"),
-    "other" to mapOf("on" to "0"),
+    "usb" to mapOf("on" to "0", "dolby.on" to "0"),
+    "other" to mapOf("on" to "0", "dolby.on" to "0"),
 )
 
 internal fun previewNadaImpulses(): List<String> = listOf(
@@ -957,27 +1012,48 @@ internal fun previewNadaImpulses(): List<String> = listOf(
     "Concert_Hall_Dry",
 )
 
-internal fun previewNadaState(route: String, values: Map<String, String>): String {
+internal fun previewNadaState(
+    route: String,
+    values: Map<String, String>,
+    coordMode: Int = 1,
+): String {
     val masterOn = (values["on"]?.toFloatOrNull() ?: 0f) != 0f
+    val dolbyOn = (values["dolby.on"]?.toFloatOrNull() ?: 1f) != 0f
+    val coordState = when (coordMode) {
+        0 -> "off"
+        1 -> if (masterOn && dolbyOn) "coop_active" else "coop_idle"
+        2 -> if (dolbyOn) "exclusive_hw" else "exclusive_sw"
+        else -> "off"
+    }
+    val coordLines = listOf(
+        "dsp_coord_mode $coordMode",
+        "dsp_coord_state $coordState",
+    )
     val activeStages = buildList {
-        if (masterOn) {
+        if (masterOn && coordState != "exclusive_hw") {
             if ((values["eq.on"]?.toFloatOrNull() ?: 0f) != 0f) add("eq")
             if ((values["bass.on"]?.toFloatOrNull() ?: 0f) != 0f) add("bass")
+            if ((values["exc.on"]?.toFloatOrNull() ?: 0f) != 0f) add("exc")
+            if ((values["tube.on"]?.toFloatOrNull() ?: 0f) != 0f) add("tube")
             if ((values["xfeed.on"]?.toFloatOrNull() ?: 0f) != 0f) add("xfeed")
             if ((values["width.on"]?.toFloatOrNull() ?: 0f) != 0f) add("width")
+            if ((values["mbc.on"]?.toFloatOrNull() ?: 0f) != 0f) add("mbc")
             if ((values["comp.on"]?.toFloatOrNull() ?: 0f) != 0f) add("comp")
+            if ((values["loud.on"]?.toFloatOrNull() ?: 0f) != 0f) add("loud")
             if ((values["conv.on"]?.toFloatOrNull() ?: 0f) != 0f) add("conv")
         }
     }
-    if (activeStages.isEmpty()) {
-        return "insert kind=mixer route=$route stages=- rate=48000 added_latency_frames=0 pre_db=0.0 lim_max_db=0.0 calls=0 avg_ns=0 p99_ns=0 max_ns=0 overload=0"
+    val insertLines = if (activeStages.isEmpty()) {
+        listOf("insert kind=mixer route=$route stages=- rate=48000 added_latency_frames=0 pre_db=0.0 lim_max_db=0.0 calls=0 avg_ns=0 p99_ns=0 max_ns=0 overload=0")
+    } else {
+        val stages = activeStages.joinToString(",")
+        val preDb = if ("eq" in activeStages) "-5.6" else "-1.5"
+        listOf(
+            "insert kind=mixer route=$route stages=$stages rate=48000 added_latency_frames=192 pre_db=$preDb lim_max_db=0.4 calls=1420 avg_ns=84200 p99_ns=138000 max_ns=192000 overload=0",
+            "insert kind=fast route=$route stages=$stages rate=48000 added_latency_frames=48 pre_db=$preDb lim_max_db=0.0 calls=620 avg_ns=31400 p99_ns=54000 max_ns=82000 overload=0",
+        )
     }
-    val stages = activeStages.joinToString(",")
-    val preDb = if ("eq" in activeStages) "-5.6" else "-1.5"
-    return listOf(
-        "insert kind=mixer route=$route stages=$stages rate=48000 added_latency_frames=192 pre_db=$preDb lim_max_db=0.4 calls=1420 avg_ns=84200 p99_ns=138000 max_ns=192000 overload=0",
-        "insert kind=fast route=$route stages=$stages rate=48000 added_latency_frames=48 pre_db=$preDb lim_max_db=0.0 calls=620 avg_ns=31400 p99_ns=54000 max_ns=82000 overload=0",
-    ).joinToString("\n")
+    return (insertLines + coordLines).joinToString("\n")
 }
 
 internal fun previewKetikFlags(): List<FlagState> = listOf(
