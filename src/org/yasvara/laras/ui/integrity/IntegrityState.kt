@@ -29,6 +29,7 @@ data class PifUi(
     val googleDevices: List<GoogleDevice> = emptyList(),
     val activeDevice: String = "",
     val devicesLoading: Boolean = false,
+    val autoRotate: Boolean = true,
 )
 
 data class KeyboxUi(

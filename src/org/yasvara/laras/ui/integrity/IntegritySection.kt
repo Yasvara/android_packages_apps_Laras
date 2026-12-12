@@ -82,6 +82,7 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onReset = viewModel::resetProfile,
             onCustomUrl = viewModel::setCustomUrl,
             onChannel = viewModel::setChannel,
+            onAutoRotate = viewModel::setPifAutoRotate,
         )
         OpenSheet.PIXEL_PICKER -> PixelDevicePickerSheet(
             ui = state.pif,

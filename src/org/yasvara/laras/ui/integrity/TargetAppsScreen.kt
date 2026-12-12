@@ -4,21 +4,30 @@
  */
 package org.yasvara.laras.ui.integrity
 
+import android.app.DatePickerDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -26,8 +35,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import java.util.Calendar
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -199,11 +216,40 @@ private fun TargetRow(
     }
 }
 
+private val PATCH_DATE_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdvancedCard(ui: TargetAppsUi, viewModel: TargetAppsViewModel) {
+    val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
+    var globalScope by rememberSaveable { mutableStateOf(true) }
     var pkgInput by rememberSaveable { mutableStateOf("") }
     var dateInput by rememberSaveable { mutableStateOf("") }
+    var showAppPicker by rememberSaveable { mutableStateOf(false) }
+
+    val targetPkg = if (globalScope) "*" else pkgInput.trim()
+    val dateValid = dateInput.isEmpty() || PATCH_DATE_RE.matches(dateInput)
+    val canSave = targetPkg.isNotEmpty() && PATCH_DATE_RE.matches(dateInput)
+
+    val openDatePicker = {
+        val cal = Calendar.getInstance()
+        if (PATCH_DATE_RE.matches(dateInput)) {
+            val parts = dateInput.split("-")
+            runCatching {
+                cal.set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt())
+            }
+        }
+        DatePickerDialog(
+            context,
+            { _, y, m, d ->
+                dateInput = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+            },
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH),
+        ).show()
+    }
 
     LarasCollapsibleCard(
         title = stringResource(R.string.adv_title),
@@ -231,32 +277,69 @@ private fun AdvancedCard(ui: TargetAppsUi, viewModel: TargetAppsViewModel) {
             )
         }
         Text(stringResource(R.string.adv_patch_label), style = MaterialTheme.typography.titleSmall)
-        Text(stringResource(R.string.adv_patch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.adv_patch_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = globalScope,
+                onClick = { globalScope = true },
+                shape = SegmentedButtonDefaults.itemShape(0, 2),
+            ) { Text(stringResource(R.string.adv_patch_scope_global), maxLines = 1) }
+            SegmentedButton(
+                selected = !globalScope,
+                onClick = { globalScope = false },
+                shape = SegmentedButtonDefaults.itemShape(1, 2),
+            ) { Text(stringResource(R.string.adv_patch_scope_app), maxLines = 1) }
+        }
+        if (!globalScope) {
             OutlinedTextField(
-                pkgInput, { pkgInput = it.trim() },
+                value = pkgInput,
+                onValueChange = { pkgInput = it.trim() },
                 label = { Text(stringResource(R.string.adv_patch_package)) },
                 singleLine = true,
                 shape = LarasShapes.Inset,
-                modifier = Modifier.weight(2f),
-            )
-            OutlinedTextField(
-                dateInput, { dateInput = it.trim() },
-                label = { Text(stringResource(R.string.adv_patch_date)) },
-                placeholder = { Text("2026-10-05") },
-                singleLine = true,
-                shape = LarasShapes.Inset,
-                modifier = Modifier.weight(1f),
+                trailingIcon = {
+                    IconButton(onClick = { showAppPicker = true }) {
+                        Icon(Icons.Rounded.Apps, stringResource(R.string.adv_patch_pick_app))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({
-                if (pkgInput.isNotEmpty()) {
-                    viewModel.setPatchOverride(pkgInput, dateInput)
-                    pkgInput = ""
-                    dateInput = ""
+        OutlinedTextField(
+            value = dateInput,
+            onValueChange = { dateInput = it.trim() },
+            label = { Text(stringResource(R.string.adv_patch_date)) },
+            placeholder = { Text("2026-07-01") },
+            isError = !dateValid,
+            supportingText = if (!dateValid) {
+                { Text(stringResource(R.string.adv_patch_date_invalid)) }
+            } else {
+                null
+            },
+            singleLine = true,
+            shape = LarasShapes.Inset,
+            trailingIcon = {
+                IconButton(onClick = openDatePicker) {
+                    Icon(Icons.Rounded.CalendarToday, stringResource(R.string.adv_patch_pick_date))
                 }
-            }) { Text(stringResource(R.string.adv_patch_add)) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    if (canSave) {
+                        viewModel.setPatchOverride(targetPkg, dateInput)
+                        if (!globalScope) pkgInput = ""
+                        dateInput = ""
+                    }
+                },
+                enabled = canSave,
+            ) { Text(stringResource(R.string.adv_patch_add)) }
             OutlinedButton(viewModel::purgeIntegrityCache) { Text(stringResource(R.string.adv_purge_cache)) }
         }
         ui.purgedProcesses?.let {
@@ -266,13 +349,88 @@ private fun AdvancedCard(ui: TargetAppsUi, viewModel: TargetAppsViewModel) {
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        ui.patchOverrides.forEach { (pkg, date) ->
+        val appLabels = ui.apps.associate { it.packageName to it.label }
+        ui.patchOverrides.entries.sortedBy { if (it.key == "*") "" else it.key }.forEach { (pkg, date) ->
+            val display = if (pkg == "*") {
+                stringResource(R.string.adv_patch_global_entry, date)
+            } else {
+                val label = appLabels[pkg]
+                if (label != null) "$label ($pkg) · $date" else "$pkg · $date"
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$pkg · $date", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    display,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 IconButton({ viewModel.setPatchOverride(pkg, "") }) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.adv_patch_remove))
                 }
             }
         }
+    }
+
+    if (showAppPicker) {
+        var filter by rememberSaveable { mutableStateOf("") }
+        val filtered = ui.apps.filter {
+            filter.isBlank()
+                || it.label.contains(filter, ignoreCase = true)
+                || it.packageName.contains(filter, ignoreCase = true)
+        }
+        AlertDialog(
+            onDismissRequest = { showAppPicker = false },
+            title = { Text(stringResource(R.string.adv_patch_pick_app)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        placeholder = { Text(stringResource(R.string.targets_search)) },
+                        singleLine = true,
+                        shape = LarasShapes.Inset,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        pkgInput = app.packageName
+                                        showAppPicker = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AppIcon(app.packageName, size = 32.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        app.packageName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAppPicker = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
 }

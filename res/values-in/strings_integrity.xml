@@ -47,7 +47,12 @@
     <string name="pif_devices_search">Cari model Pixel atau codename</string>
     <string name="pif_devices_empty">Tidak ada perangkat Pixel yang cocok</string>
     <string name="pif_filter_all">Semua</string>
+    <string name="pif_filter_recommended">Disarankan</string>
     <string name="pif_filter_older">Lama</string>
+    <string name="pif_badge_recommended">Disarankan</string>
+    <string name="pif_badge_rkp">RKP</string>
+    <string name="pif_auto_rotate">Rotasi otomatis fingerprint</string>
+    <string name="pif_auto_rotate_hint">Perbarui otomatis tiap 28 hari lewat JobScheduler saat PIF aktif; lewati profil impor manual.</string>
     <string name="pif_library">Profil tersimpan</string>
     <plurals name="pif_library_count">
         <item quantity="other">%d profil tersimpan</item>
@@ -74,6 +79,14 @@
     <string name="adv_status_pending">menunggu</string>
     <string name="adv_status_loaded">terpasang</string>
     <string name="adv_status_none">kosong</string>
+    <string name="pif_stock_summary">%1$s · Bawaan perangkat</string>
+    <string name="pif_stock_active">Profil bawaan perangkat · PIF nonaktif</string>
+    <string name="adv_patch_scope_global">Semua aplikasi (Global)</string>
+    <string name="adv_patch_scope_app">Satu aplikasi</string>
+    <string name="adv_patch_pick_app">Pilih aplikasi</string>
+    <string name="adv_patch_pick_date">Pilih tanggal</string>
+    <string name="adv_patch_date_invalid">Gunakan format YYYY-MM-DD</string>
+    <string name="adv_patch_global_entry">Global (semua aplikasi) · %1$s</string>
     <string name="adv_purge_cache">Bersihkan cache integrity</string>
     <string name="adv_purge_done">Reset cache DroidGuard &amp; Play Integrity dijadwalkan; Play Services dimulai ulang.</string>
 </resources>

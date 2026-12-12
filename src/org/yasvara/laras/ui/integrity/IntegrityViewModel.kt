@@ -38,6 +38,8 @@ import org.yasvara.laras.data.integrity.KeyboxRotation
 import org.yasvara.laras.data.integrity.KeyboxRotationJobService
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifRepository
+import org.yasvara.laras.data.integrity.PifRotation
+import org.yasvara.laras.data.integrity.PifRotationJobService
 import org.yasvara.laras.data.integrity.PifUpdate
 import org.yasvara.laras.data.integrity.PlayServices
 import org.yasvara.laras.data.integrity.Revocation
@@ -90,6 +92,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                                 devices = pif.library(),
                                 googleDevices = pif.cachedGoogleDevices(),
                                 activeDevice = pif.device,
+                                autoRotate = PifRotation(store).enabled(),
                             ),
                             keybox = it.keybox.copy(
                                 info = info,
@@ -137,7 +140,18 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setPifEnabled(on: Boolean) {
         _state.update { it.copy(pif = it.pif.copy(enabled = on)) }
-        write(autoHandledByService = true) { store.putBoolean(IntegrityKeys.PIF_ENABLED, on) }
+        write(autoHandledByService = true) {
+            store.putBoolean(IntegrityKeys.PIF_ENABLED, on)
+            PifRotationJobService.syncSchedule(app)
+        }
+    }
+
+    fun setPifAutoRotate(on: Boolean) {
+        _state.update { it.copy(pif = it.pif.copy(autoRotate = on)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            PifRotation(store).setEnabled(on)
+            PifRotationJobService.syncSchedule(app)
+        }
     }
 
     fun setCustomUrl(url: String) {
@@ -156,8 +170,9 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val notice = when (val result = pif.update()) {
                 is PifUpdate.Updated -> {
-                    if (result.changed) {
-                        withContext(Dispatchers.IO) { PlayServices.markRestartNeeded(autoHandledByService = true) }
+                    withContext(Dispatchers.IO) {
+                        if (result.changed) PlayServices.markRestartNeeded(autoHandledByService = true)
+                        PifRotationJobService.syncSchedule(app)
                     }
                     val source = app.getString(result.stored.source.label())
                     Notice(
@@ -257,7 +272,10 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         if (stored == null) {
             pifNotice(app.getString(R.string.pif_import_invalid), error = true)
         } else {
-            withContext(Dispatchers.IO) { PlayServices.markRestartNeeded(autoHandledByService = true) }
+            withContext(Dispatchers.IO) {
+                PlayServices.markRestartNeeded(autoHandledByService = true)
+                PifRotationJobService.syncSchedule(app)
+            }
             val updatedLib = withContext(Dispatchers.IO) { pif.library() }
             _state.update {
                 it.copy(pif = it.pif.copy(stored = stored, devices = updatedLib,
@@ -270,6 +288,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             pif.resetToBuiltIn()
             PlayServices.markRestartNeeded(autoHandledByService = true)
+            PifRotationJobService.syncSchedule(app)
             val stored = pif.current()
             _state.update {
                 it.copy(pif = it.pif.copy(stored = stored,

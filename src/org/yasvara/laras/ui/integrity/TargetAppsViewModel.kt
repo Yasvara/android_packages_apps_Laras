@@ -83,13 +83,20 @@ class TargetAppsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setPatchOverride(pkg: String, date: String) {
+        val key = pkg.trim()
+        if (key.isEmpty()) return
         val next = _state.value.patchOverrides.toMutableMap()
-        if (date.isBlank()) next.remove(pkg) else next[pkg] = date.trim()
+        if (date.isBlank()) next.remove(key) else next[key] = date.trim()
         _state.update { it.copy(patchOverrides = next) }
         viewModelScope.launch(Dispatchers.IO) {
-            val o = JSONObject()
-            for ((k, v) in next) o.put(k, v)
-            store.putString(IntegrityKeys.TS_PATCH_OVERRIDE, o.toString())
+            val serialized = if (next.isEmpty()) {
+                ""
+            } else {
+                val o = JSONObject()
+                for ((k, v) in next) o.put(k, v)
+                o.toString()
+            }
+            store.putString(IntegrityKeys.TS_PATCH_OVERRIDE, serialized)
             PlayServices.markRestartNeeded(autoHandledByService = true)
         }
     }
@@ -107,14 +114,15 @@ class TargetAppsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun readOverrides(): Map<String, String> {
-        val raw = store.getString(IntegrityKeys.TS_PATCH_OVERRIDE)
+        val raw = store.getString(IntegrityKeys.TS_PATCH_OVERRIDE).trim()
         if (raw.isEmpty()) return emptyMap()
+        if (!raw.startsWith("{")) return mapOf("*" to raw)
         return try {
             val o = JSONObject(raw)
             buildMap {
                 for (key in o.keys()) {
-                    val v = o.optString(key)
-                    if (v.isNotEmpty() && key != "*") put(key, v)
+                    val v = o.optString(key).trim()
+                    if (v.isNotEmpty()) put(key, v)
                 }
             }
         } catch (_: Exception) { emptyMap() }

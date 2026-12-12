@@ -11,6 +11,9 @@ import org.json.JSONObject
 /** One Pixel device as listed on Google's factory images page. */
 data class GoogleDevice(val id: String, val model: String)
 
+/** Known Play Integrity Canary compatibility tier for Pixel devices. */
+enum class CanaryTier { RECOMMENDED, RKP_REQUIRED, STANDARD }
+
 /**
  * Fetches device profiles straight from Google, the same flow as the Yasvara web tool:
  * developer.android.com versions → latest version page → factory images page (device
@@ -27,6 +30,23 @@ object GoogleFeed {
     private const val REFERER = "https://flash.android.com"
 
     private const val DEVICE_CACHE_TTL_MS = 7L * 24 * 60 * 60 * 1000
+
+    internal val CANARY_FALLBACK_DEVICES = listOf(
+        GoogleDevice("bluejay", "Pixel 6a"),
+        GoogleDevice("felix", "Pixel Fold"),
+        GoogleDevice("tangorpro", "Pixel Tablet"),
+    )
+
+    /**
+     * Classifies a Pixel device's known Canary Play Integrity compatibility:
+     * - [CanaryTier.RECOMMENDED]: bluejay (Pixel 6a), felix (Pixel Fold), tangorpro (Pixel Tablet)
+     * - [CanaryTier.RKP_REQUIRED]: Pixel 11 Series (cubs, grizzly, kodiak, yogi — requires RKP keybox)
+     */
+    fun canaryTier(deviceId: String): CanaryTier = when (deviceId) {
+        "bluejay", "felix", "tangorpro" -> CanaryTier.RECOMMENDED
+        "cubs", "grizzly", "kodiak", "yogi" -> CanaryTier.RKP_REQUIRED
+        else -> CanaryTier.STANDARD
+    }
 
     private val VERSION_LINK = Regex("""href="(/about/versions/\d+)"""")
     private val DOWNLOAD_LINK = Regex("""href="([^"]+download[^"]*)"""")
@@ -80,13 +100,24 @@ object GoogleFeed {
             }
         }
         if (seen.isEmpty()) throw FetchException(FetchFailure(FailureKind.OTHER, "no devices"))
-        val devices = seen.map { (id, model) -> GoogleDevice(id, model) }
+        val devices = withCanaryFallbacks(seen.map { (id, model) -> GoogleDevice(id, model) })
         store.putString(
             IntegrityKeys.PIF_GOOGLE_DEVICES,
             JSONObject(mapOf("major" to major, "devices" to devices.map { mapOf("id" to it.id, "model" to it.model) })).toString(),
         )
         store.putLong(IntegrityKeys.PIF_GOOGLE_DEVICES_AT, System.currentTimeMillis())
         return devices
+    }
+
+    /**
+     * Ensures proven Canary-passing Pixel devices dropped from the latest QPR factory image page
+     * (bluejay / Pixel 6a, felix / Pixel Fold, tangorpro / Pixel Tablet) remain selectable in the
+     * Laras device picker alongside the scraped Pixel 10/11 Series.
+     */
+    private fun withCanaryFallbacks(devices: List<GoogleDevice>): List<GoogleDevice> {
+        val present = devices.mapTo(HashSet(devices.size)) { it.id }
+        val extras = CANARY_FALLBACK_DEVICES.filter { it.id !in present }
+        return if (extras.isEmpty()) devices else devices + extras
     }
 
     /** Latest Android major from the cached scrape ("" when unknown). */
@@ -98,7 +129,7 @@ object GoogleFeed {
     fun cachedDevicesSnapshot(store: SecureStore): List<GoogleDevice> = try {
         val devices = JSONObject(store.getString(IntegrityKeys.PIF_GOOGLE_DEVICES))
             .optJSONArray("devices") ?: return emptyList()
-        buildList {
+        val parsed = buildList {
             for (i in 0 until devices.length()) {
                 val o = devices.optJSONObject(i) ?: continue
                 val id = o.optString("id")
@@ -106,6 +137,7 @@ object GoogleFeed {
                 if (id.isNotEmpty() && model.isNotEmpty()) add(GoogleDevice(id, model))
             }
         }
+        if (parsed.isEmpty()) parsed else withCanaryFallbacks(parsed)
     } catch (_: Exception) { emptyList() }
 
     private fun cachedDevices(store: SecureStore): List<GoogleDevice>? {
@@ -139,6 +171,12 @@ object GoogleFeed {
                 val target = builds.reversed().firstOrNull { build ->
                     val meta = build.optJSONObject("previewMetadata") ?: return@firstOrNull false
                     meta.optBoolean("active") && meta.optBoolean("canary") == wantCanary
+                } ?: if (wantCanary) {
+                    builds.reversed().firstOrNull { build ->
+                        build.optJSONObject("previewMetadata")?.optBoolean("canary") == true
+                    }
+                } else {
+                    null
                 } ?: return emptyList()
                 listOfNotNull(profileFor(device, target, channel, major, beta = true))
             }
@@ -275,8 +313,8 @@ object GoogleFeed {
         "bluejay" -> "32"
         "panther", "cheetah", "lynx", "felix", "tangorpro" -> "33"
         "shiba", "husky", "akita", "tokay", "caiman", "komodo", "comet" -> "34"
-        "tegu" -> "35"
-        "frankel", "blazer", "mustang", "rango", "stallion" -> "36"
+        "tegu", "stallion" -> "35"
+        "frankel", "blazer", "mustang", "rango" -> "36"
         "cubs", "grizzly", "kodiak", "yogi" -> "37"
         else -> major.toIntOrNull()?.let { if (it >= 15) (it + 20).toString() else null } ?: "35"
     }

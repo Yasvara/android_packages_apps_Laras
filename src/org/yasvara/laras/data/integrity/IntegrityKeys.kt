@@ -22,6 +22,9 @@ object IntegrityKeys {
     const val PIF_GOOGLE_DEVICES = "yasvara_pif_google_devices"
     const val PIF_GOOGLE_DEVICES_AT = "yasvara_pif_google_devices_at"
     const val PIF_GOOGLE_KEY = "yasvara_pif_google_key"
+    const val PIF_AUTO_ROTATE = "yasvara_pif_auto_rotate"
+    const val PIF_LAST_AUTO_ATTEMPT = "yasvara_pif_last_auto_attempt"
+    const val PIF_LAST_AUTO_RESULT = "yasvara_pif_last_auto_result"
     const val SPOOF_MODE = YasvaraIntegrityContract.SECURE_SPOOF_MODE
     const val PHOTOS_SPOOF = YasvaraIntegrityContract.SECURE_PHOTOS_SPOOF
     const val SNAP_SPOOF = YasvaraIntegrityContract.SECURE_SNAP_SPOOF

@@ -29,10 +29,19 @@ class KeyboxRotation(private val store: SecureStore) {
     fun setEnabled(on: Boolean) =
         store.putString(IntegrityKeys.RKP_AUTO_ROTATE, if (on) "1" else "0")
 
-    /** True when the installed keybox expires inside the shared renewal margin. */
+    /**
+     * True when the installed keybox expires inside the shared renewal margin.
+     * Never auto-overwrites an externally imported locked/green or APPROVED keybox
+     * with a locally provisioned unlocked/orange RKP batch certificate.
+     */
     fun due(info: KeyboxInfo?, now: Long = System.currentTimeMillis()): Boolean {
         if (!enabled()) return false
-        val notAfter = info?.notAfter ?: return false
+        val current = info ?: return false
+        if (current.rkpVbState.equals("green", ignoreCase = true) ||
+            current.rkpCertStatus.equals("APPROVED", ignoreCase = true)) {
+            return false
+        }
+        val notAfter = current.notAfter
         if (notAfter <= 0) return false
         return notAfter - now <= YasvaraIntegrityContract.KEYBOX_RENEW_MARGIN_DAYS * DAY_MS
     }

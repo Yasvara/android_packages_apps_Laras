@@ -543,6 +543,12 @@
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- PIF fingerprint rotation: sleeps until the 28-day deadline, cancelled when off. -->
+        <service
+            android:name=".data.integrity.PifRotationJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Quick Settings tile for launching Resik Storage Maintenance. -->
         <service
             android:name=".tiles.ResikTile"

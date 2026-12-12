@@ -263,6 +263,8 @@
     <!-- Integrity: device profile -->
     <string name="integrity_pif_title">Device profile</string>
     <string name="integrity_pif_empty">No profile loaded</string>
+    <string name="pif_stock_summary">%1$s · Built-in stock</string>
+    <string name="pif_stock_active">Built-in device profile · PIF disabled</string>
     <string name="integrity_spoof_mode">Spoofing strength</string>
     <string name="integrity_mode_auto">Auto</string>
     <string name="integrity_mode_full">Full</string>
@@ -296,7 +298,12 @@
     <string name="pif_devices_search">Search Pixel model or codename</string>
     <string name="pif_devices_empty">No matching Pixel devices</string>
     <string name="pif_filter_all">All</string>
+    <string name="pif_filter_recommended">Recommended</string>
     <string name="pif_filter_older">Older</string>
+    <string name="pif_badge_recommended">Recommended</string>
+    <string name="pif_badge_rkp">RKP</string>
+    <string name="pif_auto_rotate">Auto-rotate fingerprint</string>
+    <string name="pif_auto_rotate_hint">Refresh automatically every 28 days via JobScheduler when PIF is on; skips manually imported profiles.</string>
     <string name="pif_library">Saved profiles</string>
     <plurals name="pif_library_count">
         <item quantity="one">%d profile saved</item>
@@ -409,6 +416,12 @@
     <string name="adv_patch_date">Patch date</string>
     <string name="adv_patch_add">Set override</string>
     <string name="adv_patch_remove">Remove override</string>
+    <string name="adv_patch_scope_global">All apps (Global)</string>
+    <string name="adv_patch_scope_app">Single app</string>
+    <string name="adv_patch_pick_app">Pick app</string>
+    <string name="adv_patch_pick_date">Pick date</string>
+    <string name="adv_patch_date_invalid">Use YYYY-MM-DD format</string>
+    <string name="adv_patch_global_entry">Global (all apps) · %1$s</string>
     <string name="adv_purge_cache">Purge integrity cache</string>
     <string name="adv_purge_done">DroidGuard &amp; Play Integrity cache reset queued; Play Services restarted.</string>
 

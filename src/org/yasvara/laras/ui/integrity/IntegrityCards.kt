@@ -4,6 +4,7 @@
  */
 package org.yasvara.laras.ui.integrity
 
+import android.os.Build
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -92,6 +93,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.yasvara.laras.R
+import org.yasvara.laras.data.integrity.CanaryTier
+import org.yasvara.laras.data.integrity.GoogleFeed
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifProfile
 import org.yasvara.laras.data.integrity.PifSource
@@ -118,9 +121,13 @@ internal fun ProtectionList(
         ListRow(
             icon = Icons.Rounded.PhoneAndroid,
             title = stringResource(R.string.integrity_pif_title),
-            summary = pif.notice?.takeIf { it.error }?.text
-                ?: pif.stored?.let { profileLine(it.profile) }
-                ?: stringResource(R.string.integrity_pif_empty),
+            summary = if (!pif.enabled) {
+                stringResource(R.string.pif_stock_summary, Build.MODEL)
+            } else {
+                pif.notice?.takeIf { it.error }?.text
+                    ?: pif.stored?.let { profileLine(it.profile) }
+                    ?: stringResource(R.string.integrity_pif_empty)
+            },
             summaryColor = if (pif.notice?.error == true) MaterialTheme.colorScheme.error else null,
             index = 0,
             onClick = onProfile,
@@ -254,14 +261,20 @@ internal fun ProfileSheet(
     onReset: () -> Unit,
     onCustomUrl: (String) -> Unit,
     onChannel: (PifChannel) -> Unit,
+    onAutoRotate: (Boolean) -> Unit,
 ) {
     val stored = ui.stored
     val profile = stored?.profile
+    val stockMode = !ui.enabled
+    val stockFp = Build.FINGERPRINT.orEmpty()
+    val stockRelease = stockFingerprintRelease(stockFp)
+    val stockPatch = Build.VERSION.SECURITY_PATCH.orEmpty()
+    val stockDevice = Build.DEVICE.orEmpty()
     var customFeedOpen by rememberSaveable { mutableStateOf(ui.customUrl.isNotEmpty()) }
     var url by rememberSaveable(ui.customUrl) { mutableStateOf(ui.customUrl) }
 
     Sheet(onDismiss) {
-        // Expressive active profile hero card
+        // Expressive active profile hero card (shows built-in stock device values when PIF is off)
         Surface(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
@@ -284,12 +297,23 @@ internal fun ProfileSheet(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            profile?.model?.ifEmpty { null } ?: stringResource(R.string.integrity_pif_empty),
+                            if (stockMode) {
+                                Build.MODEL.ifEmpty { Build.DEVICE }
+                            } else {
+                                profile?.model?.ifEmpty { null }
+                                    ?: stringResource(R.string.integrity_pif_empty)
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (stored != null) {
+                        if (stockMode) {
+                            Text(
+                                stringResource(R.string.pif_stock_active),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (stored != null) {
                             Text(
                                 buildString {
                                     append(stringResource(stored.source.label()))
@@ -304,14 +328,18 @@ internal fun ProfileSheet(
                     }
                 }
 
-                if (profile != null) {
+                val activeFp = if (stockMode) stockFp else profile?.fingerprint.orEmpty()
+                val activeRelease = if (stockMode) stockRelease else profile?.release.orEmpty()
+                val activePatch = if (stockMode) stockPatch else profile?.securityPatch.orEmpty()
+                val activeDevice = if (stockMode) stockDevice else profile?.device.orEmpty()
+                if (activeFp.isNotEmpty()) {
                     Surface(
                         Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
-                            profile.fingerprint,
+                            activeFp,
                             Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -321,15 +349,15 @@ internal fun ProfileSheet(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (profile.release.isNotEmpty()) {
-                            MetaPill(stringResource(R.string.pif_release_badge, profile.release))
+                        if (activeRelease.isNotEmpty()) {
+                            MetaPill(stringResource(R.string.pif_release_badge, activeRelease))
                         }
-                        if (profile.securityPatch.isNotEmpty()) {
-                            val stale = (profile.patchAgeDays() ?: 0L) > 90L
-                            MetaPill(profile.securityPatch, warn = stale)
+                        if (activePatch.isNotEmpty()) {
+                            val stale = !stockMode && (profile?.patchAgeDays() ?: 0L) > 90L
+                            MetaPill(activePatch, warn = stale)
                         }
-                        if (profile.device.isNotEmpty()) {
-                            MetaPill(profile.device, monospace = true)
+                        if (activeDevice.isNotEmpty()) {
+                            MetaPill(activeDevice, monospace = true)
                         }
                     }
                 }
@@ -379,6 +407,24 @@ internal fun ProfileSheet(
                     }
                 }
             }
+        }
+
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(ui.autoRotate, enabled = !ui.updating, role = Role.Switch, onValueChange = onAutoRotate)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.pif_auto_rotate), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.pif_auto_rotate_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            CheckSwitch(ui.autoRotate, enabled = !ui.updating)
         }
 
         // Expressive grouped rows for Pixel device picker & saved profiles history
@@ -495,6 +541,7 @@ internal fun PixelDevicePickerSheet(
 
     val generations = listOf(
         "all" to stringResource(R.string.pif_filter_all),
+        "recommended" to stringResource(R.string.pif_filter_recommended),
         "11" to "Pixel 11",
         "10" to "Pixel 10",
         "9" to "Pixel 9",
@@ -503,10 +550,16 @@ internal fun PixelDevicePickerSheet(
     )
 
     val newestFirst = ui.googleDevices.reversed()
+    val ordered = if (ui.channel == PifChannel.CANARY) {
+        newestFirst.sortedBy { GoogleFeed.canaryTier(it.id).ordinal }
+    } else {
+        newestFirst
+    }
     val q = query.trim().lowercase()
-    val filtered = newestFirst.filter { dev ->
+    val filtered = ordered.filter { dev ->
         val matchesGen = when (genFilter) {
             "all" -> true
+            "recommended" -> GoogleFeed.canaryTier(dev.id) != CanaryTier.STANDARD
             "11" -> dev.model.contains("Pixel 11", ignoreCase = true)
             "10" -> dev.model.contains("Pixel 10", ignoreCase = true)
             "9" -> dev.model.contains("Pixel 9", ignoreCase = true)
@@ -621,6 +674,35 @@ internal fun PixelDevicePickerSheet(
                                     color = if (active) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            val tier = GoogleFeed.canaryTier(device.id)
+                            if (tier != CanaryTier.STANDARD) {
+                                val badgeColor = if (tier == CanaryTier.RECOMMENDED) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
+                                val badgeTextColor = if (tier == CanaryTier.RECOMMENDED) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
+                                val badgeLabel = if (tier == CanaryTier.RECOMMENDED) {
+                                    stringResource(R.string.pif_badge_recommended)
+                                } else {
+                                    stringResource(R.string.pif_badge_rkp)
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = badgeColor,
+                                ) {
+                                    Text(
+                                        badgeLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeTextColor,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                             if (active) {
                                 Icon(
@@ -1465,4 +1547,16 @@ private fun Setting(title: String, content: @Composable () -> Unit) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         content()
     }
+}
+
+private fun stockFingerprintRelease(fp: String): String {
+    val colon = fp.indexOf(':')
+    if (colon > 0) {
+        val slash = fp.indexOf('/', colon + 1)
+        if (slash > colon + 1) {
+            val rel = fp.substring(colon + 1, slash).trim()
+            if (rel.isNotEmpty()) return rel
+        }
+    }
+    return Build.VERSION.RELEASE.orEmpty()
 }

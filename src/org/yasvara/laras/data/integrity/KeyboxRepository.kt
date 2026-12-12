@@ -22,6 +22,8 @@ class KeyboxInfo(
     val chainLength: Int,
     val hasPrivateKey: Boolean,
     val rkpManufacturer: String = "",
+    val rkpCertStatus: String = "",
+    val rkpVbState: String = "",
 ) {
     val expired get() = notAfter < System.currentTimeMillis()
 }
@@ -70,6 +72,8 @@ class KeyboxRepository(private val context: Context, private val store: SecureSt
                 chainLength = remote.chainLength,
                 hasPrivateKey = remote.hasPrivateKey,
                 rkpManufacturer = remote.rkpManufacturer,
+                rkpCertStatus = remote.rkpCertStatus,
+                rkpVbState = remote.rkpVbState,
             )
         }
         val chain = chain()
@@ -121,6 +125,8 @@ class KeyboxRepository(private val context: Context, private val store: SecureSt
                 chainLength = remote.chainLength,
                 hasPrivateKey = remote.hasPrivateKey,
                 rkpManufacturer = inspected.rkpManufacturer,
+                rkpCertStatus = remote.rkpCertStatus,
+                rkpVbState = remote.rkpVbState,
             )
         )
     }

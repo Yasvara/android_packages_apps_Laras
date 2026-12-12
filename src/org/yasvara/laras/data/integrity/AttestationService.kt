@@ -29,6 +29,8 @@ object AttestationService {
         val chainLength: Int,
         val hasPrivateKey: Boolean,
         val rkpManufacturer: String = "",
+        val rkpCertStatus: String = "",
+        val rkpVbState: String = "",
     )
 
     data class InspectResult(
@@ -51,6 +53,8 @@ object AttestationService {
                 chainLength = o.optInt("chainLength"),
                 hasPrivateKey = o.optBoolean("hasPrivateKey"),
                 rkpManufacturer = o.optString("rkpManufacturer"),
+                rkpCertStatus = o.optString("rkpCertStatus"),
+                rkpVbState = o.optString("rkpVbState"),
             )
         } catch (_: Exception) { null }
     }
