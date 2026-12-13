@@ -8,6 +8,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -17,7 +19,7 @@ import java.security.spec.ECGenParameterSpec
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Local estimates, not a server verdict or proof of genuine hardware trust. */
+/** Play Integrity verdict tier (from Play Store API) or local attestation tier. */
 enum class Tier { NONE, BASIC, DEVICE, STRONG }
 
 enum class Check {
@@ -44,6 +46,11 @@ class CheckResult(val check: Check, val state: CheckState, val detail: String? =
 enum class ChainOrigin { DEVICE, KEYBOX }
 
 class IntegrityReport(
+    /** Real Play Integrity tier when [playVerdict] succeeded; null when Play Store check failed. */
+    val playTier: Tier?,
+    /** Real Play Store IntegrityService + FDFE decode result. */
+    val playVerdict: PlayStoreVerdict,
+    /** Local hardware attestation diagnostic tier (kept for diagnostics only, not shown as verdict). */
     val tier: Tier,
     val checks: List<CheckResult>,
     val origin: ChainOrigin,
@@ -55,11 +62,9 @@ class IntegrityReport(
 }
 
 /**
- * Estimates an integrity tier locally from a fresh key attestation. It cannot prove that
- * attestation claims are genuine hardware state. It runs in Laras' own process, treated as a
- * target app, so it sees exactly the chain target apps see (device chain or keybox chain).
- *
- * This is an estimate: Google's verdict also weighs signals a device cannot see.
+ * Queries real Play Integrity verdicts from Google Play Store's own IntegrityService
+ * + FDFE decode API in parallel with local hardware key attestation & revocation
+ * diagnostics.
  */
 class IntegrityChecker(
     private val context: Context,
@@ -67,17 +72,60 @@ class IntegrityChecker(
 ) {
     private val roots = AttestationRoots(context)
     private val feed = RevocationFeed(context)
+    private val playClient = PlayIntegrityClient(context)
 
     suspend fun run(forceRevocation: Boolean = true): IntegrityReport = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val playDeferred = async { playClient.check() }
+            val localDeferred = async { runLocalAttestation(forceRevocation) }
+            val playVerdict = playDeferred.await()
+            val local = localDeferred.await()
+            val playTier = (playVerdict as? PlayStoreVerdict.Success)?.tier
+            IntegrityReport(
+                playTier = playTier,
+                playVerdict = playVerdict,
+                tier = local.tier,
+                checks = local.checks,
+                origin = local.origin,
+                strongBox = local.strongBox,
+                at = (playVerdict as? PlayStoreVerdict.Success)?.checkedAt ?: System.currentTimeMillis(),
+                revocation = local.revocation,
+            )
+        }
+    }
+
+    private data class LocalAttestation(
+        val tier: Tier,
+        val checks: List<CheckResult>,
+        val origin: ChainOrigin,
+        val strongBox: Boolean,
+        val revocation: Revocation,
+    )
+
+    private suspend fun runLocalAttestation(forceRevocation: Boolean): LocalAttestation {
         roots.refreshIfStale()
         val challenge = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val probe = try {
             attest(challenge)
         } catch (e: Exception) {
-            return@withContext failed(CheckResult(Check.CHAIN, CheckState.FAIL, e.javaClass.simpleName))
+            return LocalAttestation(
+                Tier.NONE,
+                listOf(CheckResult(Check.CHAIN, CheckState.FAIL, e.javaClass.simpleName)),
+                ChainOrigin.DEVICE,
+                false,
+                Revocation.Unknown(),
+            )
         }
         val (chain, probePublicKey) = probe
-        if (chain.isEmpty()) return@withContext failed(CheckResult(Check.CHAIN, CheckState.FAIL, "short"))
+        if (chain.isEmpty()) {
+            return LocalAttestation(
+                Tier.NONE,
+                listOf(CheckResult(Check.CHAIN, CheckState.FAIL, "short")),
+                ChainOrigin.DEVICE,
+                false,
+                Revocation.Unknown(),
+            )
+        }
         val record = AttestationRecord.of(chain.first())
         val origin = if (isKeyboxChain(chain)) ChainOrigin.KEYBOX else ChainOrigin.DEVICE
         val certsToCheck = if (origin == ChainOrigin.KEYBOX) {
@@ -99,18 +147,14 @@ class IntegrityChecker(
             revocationResult(revStatus),
             bindingCheck(record, challenge, chain.first(), probePublicKey),
         )
-        IntegrityReport(
+        return LocalAttestation(
             tier = tierOf(checks),
             checks = checks,
             origin = origin,
             strongBox = record?.strongBox == true,
-            at = System.currentTimeMillis(),
             revocation = revStatus,
         )
     }
-
-    private fun failed(chain: CheckResult) = IntegrityReport(
-        Tier.NONE, listOf(chain), ChainOrigin.DEVICE, false, System.currentTimeMillis())
 
     /**
      * True when the probe chain was served from the keybox (PATCH rung). The engine

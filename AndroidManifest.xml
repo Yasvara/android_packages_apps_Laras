@@ -531,6 +531,12 @@
             android:exported="true"
             android:readPermission="android.permission.STATUS_BAR_SERVICE" />
 
+        <!-- Synchronous Play Store Play Integrity + local attestation CLI provider (root/shell/WRITE_ATTESTATION). -->
+        <provider
+            android:name=".data.integrity.IntegrityCheckProvider"
+            android:authorities="org.yasvara.laras.integrity"
+            android:exported="true" />
+
         <!-- Auto-Clean: Zero-idle-overhead scheduled maintenance via Android JobScheduler. -->
         <service
             android:name=".data.resik.ResikAutoCleanJobService"

@@ -4,12 +4,12 @@
  */
 package org.yasvara.laras.ui.integrity
 
-import org.yasvara.laras.data.integrity.ChainOrigin
 import org.yasvara.laras.data.integrity.IntegrityReport
 import org.yasvara.laras.data.integrity.GoogleDevice
 import org.yasvara.laras.data.integrity.KeyboxInfo
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifProfile
+import org.yasvara.laras.data.integrity.PlayStoreVerdict
 import org.yasvara.laras.data.integrity.Revocation
 import org.yasvara.laras.data.integrity.StoredPif
 import org.yasvara.laras.data.integrity.Tier
@@ -87,31 +87,22 @@ data class IntegrityUiState(
             else -> IntegrityPath.NONE
         }
 
+    val playVerdict: PlayStoreVerdict?
+        get() = check.report?.playVerdict
+
     /**
-     * Integrity tier based strictly on live keybox attestation + Google's revocation list:
-     * a revoked or expired keybox drops to BASIC/NONE, and STRONG is shown only after
-     * a real attestation check confirms the chain is valid and not revoked/compromised.
+     * Real Play Integrity verdict tier returned by Google Play Store's own
+     * IntegrityService + FDFE decode API; null until a live check succeeds.
      */
-    val expected: Tier?
-        get() = when {
-            issue == Issue.KEYBOX_REVOKED || issue == Issue.KEYBOX_EXPIRED ->
-                if (check.report?.tier == Tier.NONE) Tier.NONE else Tier.BASIC
-            path == IntegrityPath.KEYBOX -> check.report
-                ?.takeIf { it.origin == ChainOrigin.KEYBOX }
-                ?.let { r ->
-                    if (r.tier == Tier.STRONG && keybox.revocation !is Revocation.Valid) Tier.DEVICE
-                    else r.tier
-                }
-            path == IntegrityPath.PROFILE -> if (issue == Issue.STALE_PROFILE) Tier.BASIC else Tier.DEVICE
-            else -> Tier.BASIC
-        }
+    val verdictTier: Tier?
+        get() = check.report?.playTier
 
     val health: Health
         get() = when {
-            !pif.enabled && !keybox.enabled -> Health.OFF
             issue != null -> Health.ATTENTION
-            path == IntegrityPath.KEYBOX &&
-                (check.report?.tier == Tier.NONE || check.report?.tier == Tier.BASIC) -> Health.ATTENTION
+            playVerdict is PlayStoreVerdict.Failure -> Health.ATTENTION
+            verdictTier == Tier.NONE || verdictTier == Tier.BASIC -> Health.ATTENTION
+            !pif.enabled && !keybox.enabled && verdictTier == null -> Health.OFF
             else -> Health.READY
         }
 

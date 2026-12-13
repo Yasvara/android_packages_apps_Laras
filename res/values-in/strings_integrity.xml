@@ -4,15 +4,30 @@
     SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
-    <string name="hero_overline">Atestasi Keybox</string>
+    <string name="hero_overline">Play Integrity</string>
     <string name="hero_unverified">Belum dicek</string>
+    <string name="hero_checking">Memeriksa Play Store…</string>
+    <string name="hero_check_failed">Pemeriksaan gagal</string>
     <string name="hero_keybox_revoked_body">Keybox Anda tercatat dicabut/compromised oleh Google sehingga tidak bisa lolos Strong maupun Device. Ganti dengan keybox yang masih valid.</string>
-    <string name="hero_via_profile">Menyamar sebagai %1$s. Play Services membaca profil perangkat ini alih-alih kunci perangkat keras.</string>
-    <string name="hero_via_keybox">Keybox Anda menjawab atestasi perangkat keras. Jalankan pemeriksaan untuk memastikan tidak dicabut Google.</string>
+    <string name="hero_via_profile">Profil aktif: %1$s. Jalankan pemeriksaan Play Integrity untuk melihat hasil langsung dari Play Store.</string>
+    <string name="hero_via_keybox">Keybox aktif. Jalankan pemeriksaan Play Integrity untuk mengambil hasil langsung dari Play Store.</string>
+    <string name="hero_play_checked">Hasil Play Store (%1$s) · %2$s</string>
     <string name="hero_via_keybox_checked">Diverifikasi dari atestasi &amp; daftar cabut Google · %1$s</string>
-    <string name="hero_via_none">Aktifkan profil perangkat atau keybox untuk melewati Basic.</string>
-    <string name="hero_verify_hint">Cek rantai atestasi dan daftar pencabutan Google.</string>
-    <string name="hero_verify_again_hint">Baru mengganti keybox atau profil? Verifikasi ulang sekarang.</string>
+    <string name="hero_via_none">Identitas bawaan perangkat. Jalankan pemeriksaan Play Integrity untuk melihat hasil langsung dari Play Store.</string>
+    <string name="hero_verify_hint">Cek hasil Play Integrity langsung melalui Google Play Store.</string>
+    <string name="hero_verify_again_hint">Baru mengganti keybox atau profil? Cek ulang ke Play Store.</string>
+    <string name="play_report_section">Laporan Play Store</string>
+    <string name="play_report_copy">Salin laporan</string>
+    <string name="play_report_copied">Laporan Play Integrity disalin</string>
+    <string name="play_field_labels">Label</string>
+    <string name="play_field_fingerprint">Build fingerprint</string>
+    <string name="play_field_device">Merek · Perangkat · Model</string>
+    <string name="play_field_test_id">TestId</string>
+    <string name="play_err_missing">Google Play Store tidak terpasang</string>
+    <string name="play_err_no_account">Masuk ke akun Google di Play Store</string>
+    <string name="play_err_auth">Gagal autentikasi ke Google Play</string>
+    <string name="play_err_busy">Pemeriksaan Play Integrity lain sedang berjalan</string>
+    <string name="check_local_section">Atestasi kunci lokal</string>
     <string name="check_run">Jalankan cek</string>
     <string name="check_run_again">Cek ulang</string>
     <string name="check_details">Detail pemeriksaan</string>

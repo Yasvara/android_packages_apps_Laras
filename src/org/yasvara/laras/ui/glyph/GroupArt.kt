@@ -146,7 +146,7 @@ fun rememberHomeFacts(prefs: PrefSnapshot): HomeFacts {
         }
     }
     return system.copy(
-        integrityTier = if (integrity.loaded) integrity.expected else null,
+        integrityTier = if (integrity.loaded) integrity.verdictTier else null,
         integrityHealth = if (integrity.loaded) integrity.health else null,
         spoofedApps = icons,
         spoofedCount = spoofed.size,

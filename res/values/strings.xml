@@ -209,15 +209,30 @@
     <string name="preview_notification_hidden">Contents hidden</string>
 
     <!-- Integrity: status -->
-    <string name="hero_overline">Keybox attestation</string>
+    <string name="hero_overline">Play Integrity</string>
     <string name="hero_unverified">Not checked</string>
+    <string name="hero_checking">Checking Play Store…</string>
+    <string name="hero_check_failed">Check failed</string>
     <string name="hero_keybox_revoked_body">Your keybox appears on Google\u2019s revocation list and can no longer pass Strong or Device attestation. Replace it with an unrevoked keybox.</string>
-    <string name="hero_via_profile">Passing as a %1$s. Play Services reads this device profile instead of the hardware key.</string>
-    <string name="hero_via_keybox">Your keybox answers hardware attestation. Verify it against Google\u2019s revocation list to see the level it reaches.</string>
+    <string name="hero_via_profile">Active profile: %1$s. Run a Play Integrity check to see Google Play\u2019s live verdict.</string>
+    <string name="hero_via_keybox">Keybox is active. Run a Play Integrity check to fetch Google Play\u2019s live verdict.</string>
+    <string name="hero_play_checked">Play Store verdict (%1$s) · %2$s</string>
     <string name="hero_via_keybox_checked">Verified from live hardware attestation &amp; revocation list · %1$s</string>
-    <string name="hero_via_none">Turn on a device profile or a keybox to pass more than Basic.</string>
-    <string name="hero_verify_hint">Check attestation chain and Google\u2019s revocation list.</string>
-    <string name="hero_verify_again_hint">Changed keybox or profile? Re-verify now.</string>
+    <string name="hero_via_none">Stock device identity. Run a Play Integrity check to see Google Play\u2019s live verdict.</string>
+    <string name="hero_verify_hint">Check live Play Integrity verdict via Google Play Store.</string>
+    <string name="hero_verify_again_hint">Changed keybox or profile? Re-check with Play Store.</string>
+    <string name="play_report_section">Play Store report</string>
+    <string name="play_report_copy">Copy report</string>
+    <string name="play_report_copied">Play Integrity report copied</string>
+    <string name="play_field_labels">Labels</string>
+    <string name="play_field_fingerprint">Build fingerprint</string>
+    <string name="play_field_device">Brand · Device · Model</string>
+    <string name="play_field_test_id">TestId</string>
+    <string name="play_err_missing">Google Play Store is not installed</string>
+    <string name="play_err_no_account">Sign in to a Google account in Play Store</string>
+    <string name="play_err_auth">Couldn\u2019t authenticate with Google Play</string>
+    <string name="play_err_busy">Another Play Integrity check is already running</string>
+    <string name="check_local_section">Local key attestation</string>
     <string name="keybox_replace">Replace keybox</string>
     <string name="tier_none">None</string>
     <string name="tier_basic">Basic</string>

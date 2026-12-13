@@ -4,22 +4,27 @@
  */
 package org.yasvara.laras.ui.integrity
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.text.format.DateUtils
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -29,7 +34,9 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,10 +53,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.yasvara.laras.R
 import org.yasvara.laras.data.integrity.CheckState
 import org.yasvara.laras.data.integrity.IntegrityReport
+import org.yasvara.laras.data.integrity.PlayStoreVerdict
 import org.yasvara.laras.data.integrity.Revocation
 import org.yasvara.laras.data.integrity.Tier
 import org.yasvara.laras.ui.components.LarasHeroBadge
@@ -67,6 +76,7 @@ internal fun IntegrityHero(
     onRestart: () -> Unit,
     onFix: (Issue) -> Unit,
 ) {
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
         when (state.health) {
@@ -81,8 +91,9 @@ internal fun IntegrityHero(
         Health.ATTENTION -> colors.onErrorContainer
         Health.OFF -> colors.onSurface
     }
-    val expected = state.expected
     val report = state.check.report
+    val verdict = state.playVerdict
+    val tier = state.verdictTier
     var details by rememberSaveable { mutableStateOf(false) }
 
     LarasHeroSurface(
@@ -100,40 +111,66 @@ internal fun IntegrityHero(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.hero_overline), style = MaterialTheme.typography.labelLarge)
                     Text(
-                        expected?.let { stringResource(it.label()) } ?: stringResource(R.string.hero_unverified),
+                        when {
+                            state.check.running && verdict == null -> stringResource(R.string.hero_checking)
+                            tier != null -> stringResource(tier.label())
+                            verdict is PlayStoreVerdict.Failure -> stringResource(R.string.hero_check_failed)
+                            else -> stringResource(R.string.hero_unverified)
+                        },
                         style = MaterialTheme.typography.headlineSmall,
                     )
                 }
             }
 
-            TierSteps(expected)
+            TierSteps(verdict as? PlayStoreVerdict.Success)
 
-                if (state.keybox.enabled && state.keybox.info != null) {
-                    KeyboxRevocationPill(state.keybox.revocation)
+            if (verdict is PlayStoreVerdict.Failure) {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface.copy(alpha = 0.72f),
+                    contentColor = colors.error,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Rounded.Error, null, Modifier.size(18.dp))
+                        Text(
+                            context.describe(verdict),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
+            }
 
-                Text(pathLine(state), style = MaterialTheme.typography.bodySmall)
+            if (state.keybox.enabled && state.keybox.info != null) {
+                KeyboxRevocationPill(state.keybox.revocation)
+            }
 
-                NextStep(state, onFix, onRestart, onRunCheck)
+            Text(pathLine(state), style = MaterialTheme.typography.bodySmall)
 
-                if (report != null && state.keybox.enabled && state.keybox.info != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton({ details = !details }) {
-                            Text(stringResource(if (details) R.string.check_hide else R.string.check_details))
-                            Icon(
-                                if (details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                null,
-                                Modifier.padding(start = 4.dp).size(18.dp),
-                            )
-                        }
-                        AnimatedVisibility(details) {
-                            Panel { CheckList(report) }
-                        }
+            NextStep(state, onFix, onRestart, onRunCheck)
+
+            if (report != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({ details = !details }) {
+                        Text(stringResource(if (details) R.string.check_hide else R.string.check_details))
+                        Icon(
+                            if (details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            null,
+                            Modifier.padding(start = 4.dp).size(18.dp),
+                        )
+                    }
+                    AnimatedVisibility(details) {
+                        Panel { ReportDetails(report) }
                     }
                 }
             }
         }
     }
+}
 
 @Composable
 private fun KeyboxRevocationPill(revocation: Revocation) {
@@ -184,24 +221,27 @@ private fun KeyboxRevocationPill(revocation: Revocation) {
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 @Composable
-private fun pathLine(state: IntegrityUiState): String = when {
-    state.issue == Issue.KEYBOX_REVOKED -> stringResource(R.string.hero_keybox_revoked_body)
-    state.issue == Issue.KEYBOX_EXPIRED -> stringResource(R.string.issue_keybox_expired)
-    state.path == IntegrityPath.KEYBOX -> state.check.report?.let {
-        stringResource(
-            R.string.hero_via_keybox_checked,
+private fun pathLine(state: IntegrityUiState): String {
+    val verdict = state.playVerdict
+    return when {
+        state.issue == Issue.KEYBOX_REVOKED -> stringResource(R.string.hero_keybox_revoked_body)
+        state.issue == Issue.KEYBOX_EXPIRED -> stringResource(R.string.issue_keybox_expired)
+        verdict is PlayStoreVerdict.Success -> stringResource(
+            R.string.hero_play_checked,
+            listOf(verdict.brand, verdict.model).filter { it.isNotEmpty() }.joinToString(" "),
             DateUtils.getRelativeTimeSpanString(
-                it.at,
+                verdict.checkedAt,
                 System.currentTimeMillis(),
                 DateUtils.MINUTE_IN_MILLIS,
             ).toString(),
         )
-    } ?: stringResource(R.string.hero_via_keybox)
-    state.path == IntegrityPath.PROFILE -> stringResource(
-        R.string.hero_via_profile,
-        state.pif.stored?.profile?.model.orEmpty(),
-    )
-    else -> stringResource(R.string.hero_via_none)
+        state.path == IntegrityPath.KEYBOX -> stringResource(R.string.hero_via_keybox)
+        state.path == IntegrityPath.PROFILE -> stringResource(
+            R.string.hero_via_profile,
+            state.pif.stored?.profile?.model.orEmpty(),
+        )
+        else -> stringResource(R.string.hero_via_none)
+    }
 }
 
 @Composable
@@ -220,7 +260,7 @@ private fun NextStep(
             Icons.Rounded.RestartAlt,
             onClick = onRestart,
         )
-        state.path == IntegrityPath.KEYBOX -> Step(
+        else -> Step(
             stringResource(if (state.check.report == null) R.string.hero_verify_hint else R.string.hero_verify_again_hint),
             stringResource(if (state.check.report == null) R.string.check_run else R.string.check_run_again),
             busy = state.check.running,
@@ -279,13 +319,15 @@ internal fun Tier.label() = when (this) {
 }
 
 @Composable
-private fun TierSteps(tier: Tier?) {
-    val reached = (tier ?: Tier.NONE).ordinal
-    val steps = listOf(Tier.BASIC, Tier.DEVICE, Tier.STRONG)
+private fun TierSteps(verdict: PlayStoreVerdict.Success?) {
+    val steps = listOf(
+        Triple(Tier.BASIC, verdict?.meetsBasic == true, R.string.tier_basic),
+        Triple(Tier.DEVICE, verdict?.meetsDevice == true, R.string.tier_device),
+        Triple(Tier.STRONG, verdict?.meetsStrong == true, R.string.tier_strong),
+    )
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        steps.forEachIndexed { i, step ->
-            val on = step.ordinal <= reached
+        steps.forEachIndexed { i, (_, on, labelRes) ->
             val fill by animateColorAsState(
                 if (on) colors.primary else colors.surface.copy(alpha = 0.6f),
                 label = "step",
@@ -304,7 +346,7 @@ private fun TierSteps(tier: Tier?) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     if (on) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp))
                     Text(
-                        stringResource(step.label()),
+                        stringResource(labelRes),
                         Modifier.padding(start = if (on) 4.dp else 0.dp),
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -315,27 +357,105 @@ private fun TierSteps(tier: Tier?) {
 }
 
 @Composable
-private fun CheckList(report: IntegrityReport) {
+private fun ReportDetails(report: IntegrityReport) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        report.checks.forEach { result ->
-            val (icon, tone) = when (result.state) {
-                CheckState.PASS -> Icons.Rounded.CheckCircle to Tone.GOOD
-                CheckState.FAIL -> Icons.Rounded.Error to Tone.BAD
-                CheckState.UNKNOWN -> Icons.Rounded.Info to Tone.NEUTRAL
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (val v = report.playVerdict) {
+            is PlayStoreVerdict.Success -> {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        stringResource(R.string.play_report_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    IconButton(
+                        onClick = {
+                            val cm = context.getSystemService(ClipboardManager::class.java)
+                            cm?.setPrimaryClip(ClipData.newPlainText("Play Integrity", v.formattedReport()))
+                            Toast.makeText(context, R.string.play_report_copied, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.play_report_copy), Modifier.size(18.dp))
+                    }
+                }
+                ReportField(
+                    stringResource(R.string.play_field_labels),
+                    v.labelsRaw.ifEmpty { v.labels.toString() },
+                    monospace = true,
+                )
+                if (v.fingerprint.isNotEmpty()) {
+                    ReportField(stringResource(R.string.play_field_fingerprint), v.fingerprint, monospace = true)
+                }
+                val identity = listOf(v.brand, v.device, v.model).filter { it.isNotEmpty() }.joinToString(" · ")
+                if (identity.isNotEmpty()) {
+                    ReportField(stringResource(R.string.play_field_device), identity)
+                }
+                if (v.testId.isNotEmpty()) {
+                    ReportField(stringResource(R.string.play_field_test_id), v.testId, monospace = true)
+                }
             }
-            StatusLine(
-                icon,
-                tone,
-                stringResource(result.check.title()),
-                detail = context.detail(result)
-                    ?: if (result.state == CheckState.UNKNOWN) stringResource(R.string.check_unknown) else null,
-            )
+            is PlayStoreVerdict.Failure -> {
+                Text(
+                    stringResource(R.string.play_report_section),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                StatusLine(
+                    Icons.Rounded.Error,
+                    Tone.BAD,
+                    context.describe(v),
+                    detail = if (v.code != 0) "Code ${v.code}" else null,
+                )
+            }
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
         Text(
-            stringResource(R.string.check_estimate_note),
-            style = MaterialTheme.typography.bodySmall,
+            stringResource(R.string.check_local_section),
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            report.checks.forEach { result ->
+                val (icon, tone) = when (result.state) {
+                    CheckState.PASS -> Icons.Rounded.CheckCircle to Tone.GOOD
+                    CheckState.FAIL -> Icons.Rounded.Error to Tone.BAD
+                    CheckState.UNKNOWN -> Icons.Rounded.Info to Tone.NEUTRAL
+                }
+                StatusLine(
+                    icon,
+                    tone,
+                    stringResource(result.check.title()),
+                    detail = context.detail(result)
+                        ?: if (result.state == CheckState.UNKNOWN) stringResource(R.string.check_unknown) else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportField(label: String, value: String, monospace: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            style = if (monospace) {
+                MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

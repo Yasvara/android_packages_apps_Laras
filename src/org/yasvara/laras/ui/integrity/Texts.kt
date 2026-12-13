@@ -13,6 +13,8 @@ import org.yasvara.laras.data.integrity.FailureKind
 import org.yasvara.laras.data.integrity.FetchFailure
 import org.yasvara.laras.data.integrity.KeyboxProblem
 import org.yasvara.laras.data.integrity.PifSource
+import org.yasvara.laras.data.integrity.PlayIntegrityErrorKind
+import org.yasvara.laras.data.integrity.PlayStoreVerdict
 
 /** Words for failures, so every screen explains an error the same way. */
 fun Context.describe(failure: FetchFailure): String = when (failure.kind) {
@@ -23,6 +25,18 @@ fun Context.describe(failure: FetchFailure): String = when (failure.kind) {
     FailureKind.HTTP -> getString(R.string.fail_http, failure.detail.orEmpty())
     FailureKind.TOO_LARGE -> getString(R.string.fail_too_large)
     FailureKind.OTHER -> getString(R.string.fail_other)
+}
+
+fun Context.describe(failure: PlayStoreVerdict.Failure): String = when (failure.kind) {
+    PlayIntegrityErrorKind.PLAY_STORE_MISSING -> getString(R.string.play_err_missing)
+    PlayIntegrityErrorKind.NO_ACCOUNT -> getString(R.string.play_err_no_account)
+    PlayIntegrityErrorKind.AUTH_FAILED -> getString(R.string.play_err_auth)
+    PlayIntegrityErrorKind.NO_NETWORK -> getString(R.string.fail_no_network)
+    PlayIntegrityErrorKind.TIMEOUT -> getString(R.string.fail_timeout)
+    PlayIntegrityErrorKind.BUSY -> getString(R.string.play_err_busy)
+    PlayIntegrityErrorKind.INTEGRITY_API,
+    PlayIntegrityErrorKind.HTTP,
+    PlayIntegrityErrorKind.OTHER -> failure.detail.ifEmpty { getString(R.string.fail_other) }
 }
 
 @StringRes

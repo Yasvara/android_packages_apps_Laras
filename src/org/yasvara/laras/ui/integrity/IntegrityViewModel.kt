@@ -120,8 +120,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
             }
             val current = _state.value
-            if (current.keyboxUsable && current.check.report == null &&
-                !current.check.running && !current.keybox.busy) {
+            if (current.check.report == null && !current.check.running && !current.keybox.busy) {
                 runCheck(forceRevocation = false)
             }
         }
@@ -139,7 +138,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     // ---- Play Integrity Fix -------------------------------------------------------------
 
     fun setPifEnabled(on: Boolean) {
-        _state.update { it.copy(pif = it.pif.copy(enabled = on)) }
+        _state.update { it.copy(check = CheckUi(), pif = it.pif.copy(enabled = on)) }
         write(autoHandledByService = true) {
             store.putBoolean(IntegrityKeys.PIF_ENABLED, on)
             PifRotationJobService.syncSchedule(app)
@@ -202,8 +201,11 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
             if (stored != null) {
                 PlayServices.markRestartNeeded(autoHandledByService = true)
                 _state.update {
-                    it.copy(pif = it.pif.copy(stored = stored,
-                        notice = Notice(app.getString(R.string.pif_activated, stored.profile.model))))
+                    it.copy(
+                        check = CheckUi(),
+                        pif = it.pif.copy(stored = stored,
+                            notice = Notice(app.getString(R.string.pif_activated, stored.profile.model))),
+                    )
                 }
             }
         }
@@ -311,7 +313,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     // ---- Keybox -------------------------------------------------------------------------
 
     fun setKeyboxEnabled(on: Boolean) {
-        _state.update { it.copy(keybox = it.keybox.copy(enabled = on)) }
+        _state.update { it.copy(check = CheckUi(), keybox = it.keybox.copy(enabled = on)) }
         write(autoHandledByService = true) { store.putBoolean(IntegrityKeys.TS_ENABLED, on) }
     }
 
@@ -490,6 +492,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun restartPlayServices() {
+        _state.update { it.copy(check = CheckUi()) }
         viewModelScope.launch(Dispatchers.IO) { PlayServices.restart(app) }
     }
 
