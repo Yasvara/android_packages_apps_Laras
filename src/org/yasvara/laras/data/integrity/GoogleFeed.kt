@@ -162,19 +162,22 @@ object GoogleFeed {
         return when (channel) {
             PifChannel.STABLE -> {
                 val builds = query(context, device.id, key, headers)
-                val newest = builds.maxByOrNull { it.optString("buildId") } ?: return emptyList()
+                val newest = builds.maxByOrNull(::buildIdNum) ?: return emptyList()
                 listOfNotNull(profileFor(device, newest, channel, major))
             }
             PifChannel.BETA, PifChannel.CANARY -> {
                 val builds = query(context, "${device.id}_beta", key, headers)
                 val wantCanary = channel == PifChannel.CANARY
-                val target = builds.reversed().firstOrNull { build ->
-                    val meta = build.optJSONObject("previewMetadata") ?: return@firstOrNull false
+                // Flashstation groups flashstationBuild by track rather than chronologically,
+                // so a newer maintenance beta (e.g. QPR3 Beta 5.1) can appear before an older
+                // next-major beta (e.g. Android 18 Beta 1). Always pick the highest numeric buildId.
+                val target = builds.filter { build ->
+                    val meta = build.optJSONObject("previewMetadata") ?: return@filter false
                     meta.optBoolean("active") && meta.optBoolean("canary") == wantCanary
-                } ?: if (wantCanary) {
-                    builds.reversed().firstOrNull { build ->
+                }.maxByOrNull(::buildIdNum) ?: if (wantCanary) {
+                    builds.filter { build ->
                         build.optJSONObject("previewMetadata")?.optBoolean("canary") == true
-                    }
+                    }.maxByOrNull(::buildIdNum)
                 } else {
                     null
                 } ?: return emptyList()
@@ -182,6 +185,9 @@ object GoogleFeed {
             }
         }
     }
+
+    private fun buildIdNum(build: JSONObject): Long =
+        build.optString("buildId").trim().toLongOrNull() ?: 0L
 
     private suspend fun apiKey(context: Context, store: SecureStore): String {
         store.getString(IntegrityKeys.PIF_GOOGLE_KEY).takeIf { it.isNotEmpty() }?.let { return it }
