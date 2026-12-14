@@ -22,11 +22,15 @@ data class PifUi(
     val enabled: Boolean = true,
     val customUrl: String = "",
     val updating: Boolean = false,
+    /** Live progress label while [PifSmartFinder] probes candidates (null when idle). */
+    val probeProgress: String? = null,
     val notice: Notice? = null,
     val channel: PifChannel = PifChannel.STABLE,
     val devices: List<PifProfile> = emptyList(),
     /** Live Pixel list from Google; the profile library stays as history. */
     val googleDevices: List<GoogleDevice> = emptyList(),
+    /** Highest live-verified tier per device codename on the current keybox scope. */
+    val verifiedDevices: Map<String, Tier> = emptyMap(),
     val activeDevice: String = "",
     val devicesLoading: Boolean = false,
     val autoRotate: Boolean = true,
@@ -58,7 +62,7 @@ enum class Health { READY, ATTENTION, OFF }
 enum class IntegrityPath { KEYBOX, PROFILE, NONE }
 
 /** The one thing worth fixing first, shown as a banner with a single action. */
-enum class Issue { KEYBOX_REVOKED, KEYBOX_EXPIRED, STALE_PROFILE }
+enum class Issue { KEYBOX_REVOKED, KEYBOX_EXPIRED, WEAK_VERDICT, STALE_PROFILE }
 
 data class IntegrityUiState(
     val loaded: Boolean = false,
@@ -72,8 +76,15 @@ data class IntegrityUiState(
         get() = when {
             keybox.enabled && keybox.revocation is Revocation.Revoked -> Issue.KEYBOX_REVOKED
             keybox.enabled && keybox.info?.expired == true -> Issue.KEYBOX_EXPIRED
+            pif.enabled && verdictBelowTarget -> Issue.WEAK_VERDICT
             (pif.stored?.profile?.patchAgeDays() ?: 0L) > STALE_PROFILE_DAYS -> Issue.STALE_PROFILE
             else -> null
+        }
+
+    private val verdictBelowTarget: Boolean
+        get() {
+            val tier = verdictTier ?: return false
+            return if (keyboxUsable) tier != Tier.STRONG else (tier == Tier.NONE || tier == Tier.BASIC)
         }
 
     val keyboxUsable: Boolean

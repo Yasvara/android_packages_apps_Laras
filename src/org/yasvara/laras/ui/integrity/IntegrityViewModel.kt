@@ -37,11 +37,15 @@ import org.yasvara.laras.data.integrity.KeyboxRepository
 import org.yasvara.laras.data.integrity.KeyboxRotation
 import org.yasvara.laras.data.integrity.KeyboxRotationJobService
 import org.yasvara.laras.data.integrity.PifChannel
+import org.yasvara.laras.data.integrity.PifHealthCache
 import org.yasvara.laras.data.integrity.PifRepository
 import org.yasvara.laras.data.integrity.PifRotation
 import org.yasvara.laras.data.integrity.PifRotationJobService
+import org.yasvara.laras.data.integrity.PifSmartFinder
 import org.yasvara.laras.data.integrity.PifUpdate
+import org.yasvara.laras.data.integrity.PlayIntegrityClient
 import org.yasvara.laras.data.integrity.PlayServices
+import org.yasvara.laras.data.integrity.PlayStoreVerdict
 import org.yasvara.laras.data.integrity.Revocation
 import org.yasvara.laras.data.integrity.SecureStore
 import org.yasvara.laras.data.integrity.TargetsRepository
@@ -53,7 +57,9 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     private val keybox = KeyboxRepository(app, store)
     private val targets = TargetsRepository(app, store)
     private val checker = IntegrityChecker(app, keybox)
+    private val healthCache = PifHealthCache(store)
     private var keyboxJob: Job? = null
+    private var smartFindJob: Job? = null
 
     private val _state = MutableStateFlow(IntegrityUiState())
     val state: StateFlow<IntegrityUiState> = _state.asStateFlow()
@@ -91,6 +97,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                                 channel = pif.channel,
                                 devices = pif.library(),
                                 googleDevices = pif.cachedGoogleDevices(),
+                                verifiedDevices = healthCache.verifiedDevices(pif.library()),
                                 activeDevice = pif.device,
                                 autoRotate = PifRotation(store).enabled(),
                             ),
@@ -181,11 +188,128 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 is PifUpdate.Failed -> Notice(failedText(result), error = true)
             }
+            val lib = withContext(Dispatchers.IO) { pif.library() }
             _state.update {
                 it.copy(pif = it.pif.copy(updating = false, notice = notice,
-                    stored = pif.current(), devices = pif.library(), activeDevice = pif.device))
+                    stored = pif.current(), devices = lib,
+                    verifiedDevices = healthCache.verifiedDevices(lib),
+                    activeDevice = pif.device, channel = pif.channel))
             }
         }
+    }
+
+    /**
+     * Closed-loop smart profile finder: verifies live Play Integrity verdicts across dynamically
+     * ranked OS-compatible candidates, stops on the first STRONG hit, and rolls back atomically
+     * if nothing beats the current profile.
+     */
+    fun smartFindProfile(forceProbe: Boolean = false) {
+        if (_state.value.pif.updating) return
+        val knownVerdict = (_state.value.playVerdict as? PlayStoreVerdict.Success)
+            ?.takeIf { !forceProbe }
+        _state.update {
+            it.copy(pif = it.pif.copy(
+                updating = true,
+                probeProgress = app.getString(R.string.pif_smart_checking),
+                notice = null,
+            ))
+        }
+        smartFindJob = viewModelScope.launch {
+            try {
+                val finder = PifSmartFinder(app, store, pif, keybox, PlayIntegrityClient(app))
+                val res = finder.findWorking(
+                    knownCurrentVerdict = knownVerdict,
+                    forceProbe = forceProbe,
+                    onProgress = { p ->
+                        _state.update {
+                            it.copy(pif = it.pif.copy(
+                                probeProgress = app.getString(R.string.pif_smart_probing, p.label, p.step, p.maxSteps),
+                            ))
+                        }
+                    },
+                )
+                val notice = when (res) {
+                    is PifSmartFinder.Result.AlreadyOptimal -> Notice(
+                        app.getString(
+                            R.string.pif_smart_already_ok,
+                            res.stored.profile.model.ifEmpty { res.stored.profile.device },
+                            app.getString(res.verdict.tier.label()),
+                        ),
+                    )
+                    is PifSmartFinder.Result.Healed -> Notice(
+                        app.getString(
+                            R.string.pif_smart_found,
+                            res.stored.profile.model.ifEmpty { res.stored.profile.device },
+                            app.getString(res.verdict.tier.label()),
+                            res.probes,
+                        ),
+                    )
+                    is PifSmartFinder.Result.Improved -> Notice(
+                        app.getString(
+                            R.string.pif_smart_found,
+                            res.stored.profile.model.ifEmpty { res.stored.profile.device },
+                            app.getString(res.verdict.tier.label()),
+                            res.probes,
+                        ),
+                    )
+                    is PifSmartFinder.Result.KeyboxInvalid -> Notice(
+                        app.getString(R.string.pif_smart_keybox_invalid),
+                        error = true,
+                    )
+                    is PifSmartFinder.Result.Unavailable -> Notice(
+                        app.getString(R.string.pif_smart_unavailable, res.failure.detail.ifEmpty { res.failure.kind.name }),
+                        error = true,
+                    )
+                    is PifSmartFinder.Result.Exhausted -> Notice(
+                        app.getString(R.string.pif_smart_exhausted, res.probes),
+                        error = true,
+                    )
+                }
+                val lib = withContext(Dispatchers.IO) {
+                    PifRotationJobService.syncSchedule(app)
+                    pif.library()
+                }
+                _state.update {
+                    it.copy(
+                        check = CheckUi(),
+                        pif = it.pif.copy(
+                            updating = false,
+                            probeProgress = null,
+                            notice = notice,
+                            stored = pif.current(),
+                            devices = lib,
+                            verifiedDevices = healthCache.verifiedDevices(lib),
+                            activeDevice = pif.device,
+                            channel = pif.channel,
+                        ),
+                    )
+                }
+                if (res is PifSmartFinder.Result.Healed || res is PifSmartFinder.Result.Improved) {
+                    runCheck(forceRevocation = false)
+                }
+            } catch (e: CancellationException) {
+                val lib = withContext(NonCancellable + Dispatchers.IO) { pif.library() }
+                _state.update {
+                    it.copy(pif = it.pif.copy(
+                        updating = false,
+                        probeProgress = null,
+                        notice = Notice(app.getString(R.string.pif_smart_cancelled)),
+                        stored = pif.current(),
+                        devices = lib,
+                        verifiedDevices = healthCache.verifiedDevices(lib),
+                        activeDevice = pif.device,
+                        channel = pif.channel,
+                    ))
+                }
+                throw e
+            } finally {
+                smartFindJob = null
+            }
+        }
+    }
+
+    fun cancelSmartFind() {
+        smartFindJob?.cancel()
     }
 
     fun setChannel(channel: PifChannel) {
@@ -203,8 +327,12 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                 _state.update {
                     it.copy(
                         check = CheckUi(),
-                        pif = it.pif.copy(stored = stored,
-                            notice = Notice(app.getString(R.string.pif_activated, stored.profile.model))),
+                        pif = it.pif.copy(
+                            stored = stored,
+                            activeDevice = pif.device,
+                            channel = pif.channel,
+                            notice = Notice(app.getString(R.string.pif_activated, stored.profile.model)),
+                        ),
                     )
                 }
             }
@@ -476,6 +604,14 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(check = it.check.copy(running = true)) }
         viewModelScope.launch {
             val report = checker.run(forceRevocation = forceRevocation)
+            val verifiedDevices = withContext(Dispatchers.IO) {
+                val success = report.playVerdict as? PlayStoreVerdict.Success
+                val activeFp = pif.current()?.profile?.fingerprint
+                if (success != null && !activeFp.isNullOrBlank()) {
+                    healthCache.record(activeFp, success.tier)
+                }
+                healthCache.verifiedDevices(pif.library())
+            }
             _state.update { current ->
                 val updatedRev = if (report.origin == ChainOrigin.KEYBOX &&
                     report.revocation !is Revocation.Unknown) {
@@ -485,6 +621,7 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 current.copy(
                     check = CheckUi(running = false, report = report),
+                    pif = current.pif.copy(verifiedDevices = verifiedDevices),
                     keybox = current.keybox.copy(revocation = updatedRev),
                 )
             }

@@ -11,17 +11,15 @@ import org.json.JSONObject
 /** One Pixel device as listed on Google's factory images page. */
 data class GoogleDevice(val id: String, val model: String)
 
-/** Known Play Integrity Canary compatibility tier for Pixel devices. */
-enum class CanaryTier { RECOMMENDED, RKP_REQUIRED, STANDARD }
-
 /**
  * Fetches device profiles straight from Google, the same flow as the Yasvara web tool:
  * developer.android.com versions → latest version page → factory images page (device
  * list) → flash.android.com (API key) → Flashstation builds API per product.
  *
  * Channels map to Flashstation products: stable uses `<id>`, beta/canary use
- * `<id>_beta` filtered by `previewMetadata.active` / `canary`. Device list and API key
- * are cached in Settings; builds are always live.
+ * `<id>_beta` filtered by `previewMetadata.active` / `canary` and dynamically aligned
+ * to the running Android major release (never picking a future major beta such as A18
+ * while running A17). Device list and API key are cached in Settings; builds are always live.
  */
 object GoogleFeed {
     private const val VERSIONS_URL = "https://developer.android.com/about/versions"
@@ -30,23 +28,6 @@ object GoogleFeed {
     private const val REFERER = "https://flash.android.com"
 
     private const val DEVICE_CACHE_TTL_MS = 7L * 24 * 60 * 60 * 1000
-
-    internal val CANARY_FALLBACK_DEVICES = listOf(
-        GoogleDevice("bluejay", "Pixel 6a"),
-        GoogleDevice("felix", "Pixel Fold"),
-        GoogleDevice("tangorpro", "Pixel Tablet"),
-    )
-
-    /**
-     * Classifies a Pixel device's known Canary Play Integrity compatibility:
-     * - [CanaryTier.RECOMMENDED]: bluejay (Pixel 6a), felix (Pixel Fold), tangorpro (Pixel Tablet)
-     * - [CanaryTier.RKP_REQUIRED]: Pixel 11 Series (cubs, grizzly, kodiak, yogi — requires RKP keybox)
-     */
-    fun canaryTier(deviceId: String): CanaryTier = when (deviceId) {
-        "bluejay", "felix", "tangorpro" -> CanaryTier.RECOMMENDED
-        "cubs", "grizzly", "kodiak", "yogi" -> CanaryTier.RKP_REQUIRED
-        else -> CanaryTier.STANDARD
-    }
 
     private val VERSION_LINK = Regex("""href="(/about/versions/\d+)"""")
     private val DOWNLOAD_LINK = Regex("""href="([^"]+download[^"]*)"""")
@@ -100,24 +81,13 @@ object GoogleFeed {
             }
         }
         if (seen.isEmpty()) throw FetchException(FetchFailure(FailureKind.OTHER, "no devices"))
-        val devices = withCanaryFallbacks(seen.map { (id, model) -> GoogleDevice(id, model) })
+        val devices = seen.map { (id, model) -> GoogleDevice(id, model) }
         store.putString(
             IntegrityKeys.PIF_GOOGLE_DEVICES,
             JSONObject(mapOf("major" to major, "devices" to devices.map { mapOf("id" to it.id, "model" to it.model) })).toString(),
         )
         store.putLong(IntegrityKeys.PIF_GOOGLE_DEVICES_AT, System.currentTimeMillis())
         return devices
-    }
-
-    /**
-     * Ensures proven Canary-passing Pixel devices dropped from the latest QPR factory image page
-     * (bluejay / Pixel 6a, felix / Pixel Fold, tangorpro / Pixel Tablet) remain selectable in the
-     * Laras device picker alongside the scraped Pixel 10/11 Series.
-     */
-    private fun withCanaryFallbacks(devices: List<GoogleDevice>): List<GoogleDevice> {
-        val present = devices.mapTo(HashSet(devices.size)) { it.id }
-        val extras = CANARY_FALLBACK_DEVICES.filter { it.id !in present }
-        return if (extras.isEmpty()) devices else devices + extras
     }
 
     /** Latest Android major from the cached scrape ("" when unknown). */
@@ -129,7 +99,7 @@ object GoogleFeed {
     fun cachedDevicesSnapshot(store: SecureStore): List<GoogleDevice> = try {
         val devices = JSONObject(store.getString(IntegrityKeys.PIF_GOOGLE_DEVICES))
             .optJSONArray("devices") ?: return emptyList()
-        val parsed = buildList {
+        buildList {
             for (i in 0 until devices.length()) {
                 val o = devices.optJSONObject(i) ?: continue
                 val id = o.optString("id")
@@ -137,7 +107,6 @@ object GoogleFeed {
                 if (id.isNotEmpty() && model.isNotEmpty()) add(GoogleDevice(id, model))
             }
         }
-        if (parsed.isEmpty()) parsed else withCanaryFallbacks(parsed)
     } catch (_: Exception) { emptyList() }
 
     private fun cachedDevices(store: SecureStore): List<GoogleDevice>? {
@@ -159,32 +128,51 @@ object GoogleFeed {
         val key = apiKey(context, store)
         val headers = mapOf("Referer" to REFERER)
         val major = cachedMajor(store)
+        val hostMajor = hostPlatformMajor()
         return when (channel) {
             PifChannel.STABLE -> {
                 val builds = query(context, device.id, key, headers)
-                val newest = builds.maxByOrNull(::buildIdNum) ?: return emptyList()
-                listOfNotNull(profileFor(device, newest, channel, major))
+                val target = pickNewestCompatible(builds, hostMajor) ?: return emptyList()
+                listOfNotNull(profileFor(device, target, channel, major))
             }
             PifChannel.BETA, PifChannel.CANARY -> {
                 val builds = query(context, "${device.id}_beta", key, headers)
                 val wantCanary = channel == PifChannel.CANARY
-                // Flashstation groups flashstationBuild by track rather than chronologically,
-                // so a newer maintenance beta (e.g. QPR3 Beta 5.1) can appear before an older
-                // next-major beta (e.g. Android 18 Beta 1). Always pick the highest numeric buildId.
-                val target = builds.filter { build ->
+                val activePool = builds.filter { build ->
                     val meta = build.optJSONObject("previewMetadata") ?: return@filter false
                     meta.optBoolean("active") && meta.optBoolean("canary") == wantCanary
-                }.maxByOrNull(::buildIdNum) ?: if (wantCanary) {
+                }
+                val fallbackPool = if (activePool.isEmpty() && wantCanary) {
                     builds.filter { build ->
                         build.optJSONObject("previewMetadata")?.optBoolean("canary") == true
-                    }.maxByOrNull(::buildIdNum)
+                    }
                 } else {
-                    null
-                } ?: return emptyList()
+                    activePool
+                }
+                val target = pickNewestCompatible(fallbackPool, hostMajor) ?: return emptyList()
                 listOfNotNull(profileFor(device, target, channel, major, beta = true))
             }
         }
     }
+
+    /**
+     * Picks the newest build (by numeric `buildId`) whose inferred Android major does not exceed
+     * the running OS [hostMajor] (e.g. avoids Android 18 `DP21` while running Android 17), falling
+     * back to the newest available build only if every candidate is for a newer OS.
+     */
+    internal fun pickNewestCompatible(builds: List<JSONObject>, hostMajor: Int): JSONObject? {
+        if (builds.isEmpty()) return null
+        val compatible = builds.filter { build ->
+            val rc = build.optString("releaseCandidateName").trim()
+            val inferred = PifProfile.inferReleaseFromBuildId(rc)?.toIntOrNull()
+            inferred == null || inferred <= hostMajor
+        }
+        val pool = compatible.ifEmpty { builds }
+        return pool.maxByOrNull(::buildIdNum)
+    }
+
+    private fun hostPlatformMajor(): Int =
+        defaultPlatformRelease().substringBefore('.').toIntOrNull() ?: 17
 
     private fun buildIdNum(build: JSONObject): Long =
         build.optString("buildId").trim().toLongOrNull() ?: 0L
@@ -275,7 +263,8 @@ object GoogleFeed {
     /**
      * Resolves the numeric Android major release for a codename fingerprint release segment
      * (e.g. "CANARY", "Baklava"). Delegates to [YasvaraSpoofEngine.inferReleaseFromFingerprintOrPlatform]
-     * as the single source of truth, taking the larger with the scraped [major] when provided.
+     * and caps any scraped developer.android.com [major] (e.g. preview "18") at [platformRelease]
+     * so Canary profiles never advertise an OS major newer than the running platform.
      */
     fun inferReleaseForCodename(
         codename: String,
@@ -287,13 +276,15 @@ object GoogleFeed {
             YasvaraSpoofEngine.inferReleaseFromFingerprintOrPlatform(codename, buildId, platformRelease)
         } catch (_: Throwable) { null }
         val fromEngine = inferred?.substringBefore('.')?.toIntOrNull() ?: 0
-        val fromMajor = major.trim().substringBefore('.').toIntOrNull() ?: 0
+        val fromPlatform = platformRelease.trim().substringBefore('.').toIntOrNull() ?: 0
+        val fromMajorRaw = major.trim().substringBefore('.').toIntOrNull() ?: 0
+        val fromMajor = if (fromPlatform > 0 && fromMajorRaw > fromPlatform) fromPlatform else fromMajorRaw
         val best = if (codename.trim().equals("canary", ignoreCase = true) || fromEngine == 0) {
             maxOf(fromEngine, fromMajor)
         } else {
             fromEngine
         }
-        return if (best > 0) best.toString() else "17"
+        return if (best > 0) best.toString() else (if (fromPlatform > 0) fromPlatform.toString() else "17")
     }
 
     internal fun defaultPlatformRelease(): String {
@@ -309,6 +300,9 @@ object GoogleFeed {
     }
 
     /** Launch SDK level per Pixel codename (independent of the currently running Android OS). */
+    internal fun initialSdkInt(id: String, major: String = ""): Int =
+        initialSdkFor(id, major).toIntOrNull() ?: 35
+
     private fun initialSdkFor(id: String, major: String): String = when (id) {
         "sailfish", "marlin" -> "25"
         "walleye", "taimen" -> "26"
@@ -322,6 +316,11 @@ object GoogleFeed {
         "tegu", "stallion" -> "35"
         "frankel", "blazer", "mustang", "rango" -> "36"
         "cubs", "grizzly", "kodiak", "yogi" -> "37"
-        else -> major.toIntOrNull()?.let { if (it >= 15) (it + 20).toString() else null } ?: "35"
+        else -> {
+            val host = hostPlatformMajor()
+            val scraped = major.toIntOrNull() ?: host
+            val effective = minOf(host, scraped).coerceAtLeast(15)
+            (effective + 20).toString()
+        }
     }
 }

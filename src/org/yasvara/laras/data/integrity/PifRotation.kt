@@ -4,22 +4,25 @@
  */
 package org.yasvara.laras.data.integrity
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Zero-overhead periodic rotation policy for the active Play Integrity Fix fingerprint.
+ * Proactive closed-loop Play Integrity keeper & self-healer.
  *
- * Refreshes Google/custom-feed profiles once every [ROTATE_INTERVAL_MS] (28 days) when PIF
- * and auto-rotate are both enabled. Manually imported profiles ([PifSource.IMPORTED]) are
- * never overwritten automatically. On the Canary channel, if the selected device has no
- * active Canary build, rotation falls back across [GoogleFeed.CANARY_FALLBACK_DEVICES]
- * (`bluejay`, `felix`, `tangorpro`) before giving up.
+ * When PIF and auto-heal are enabled, JobScheduler wakes once every [HEALTH_CHECK_INTERVAL_MS]
+ * (24 hours) on network + battery-not-low to run one real Play Store Play Integrity check:
+ * - If the active profile already meets the target tier (STRONG with a valid keybox, or DEVICE
+ *   without one), it is left untouched — a working STRONG print is never overwritten blindly.
+ * - If Google flags/bans the active fingerprint and the verdict drops below target, [PifSmartFinder]
+ *   probes live OS-compatible candidates from Google Flashstation and stops at the first STRONG
+ *   hit (with atomic never-downgrade rollback if nothing beats the current profile).
  */
 class PifRotation(private val store: SecureStore) {
     sealed interface Result {
-        class Rotated(val stored: StoredPif) : Result
-        class Unchanged(val stored: StoredPif) : Result
+        class Healthy(val stored: StoredPif, val tier: Tier) : Result
+        class Healed(val stored: StoredPif, val tier: Tier, val probes: Int) : Result
         class Failed(val detail: String) : Result
     }
 
@@ -29,8 +32,8 @@ class PifRotation(private val store: SecureStore) {
         store.putString(IntegrityKeys.PIF_AUTO_ROTATE, if (on) "1" else "0")
 
     /**
-     * True when auto-rotate and PIF are on, the active profile is not manually imported,
-     * and the last fetch is older than [ROTATE_INTERVAL_MS].
+     * True when auto-heal and PIF are on and at least [HEALTH_CHECK_INTERVAL_MS] (or initial
+     * built-in fallback) has elapsed since the last health check.
      */
     fun due(
         stored: StoredPif?,
@@ -39,9 +42,9 @@ class PifRotation(private val store: SecureStore) {
     ): Boolean {
         if (!enabled() || !pifEnabled) return false
         if (stored == null || stored.source == PifSource.BUILT_IN) return true
-        if (stored.source == PifSource.IMPORTED) return false
-        if (stored.fetchedAt <= 0L) return true
-        return now - stored.fetchedAt >= ROTATE_INTERVAL_MS
+        val lastAttempt = store.getLong(IntegrityKeys.PIF_LAST_AUTO_ATTEMPT)
+        if (lastAttempt <= 0L) return true
+        return now - lastAttempt >= HEALTH_CHECK_INTERVAL_MS
     }
 
     /** Rate limit so repeated offline/upstream errors never hammer Google. */
@@ -54,54 +57,65 @@ class PifRotation(private val store: SecureStore) {
         return (last + RETRY_INTERVAL_MS - now).coerceAtLeast(0L)
     }
 
-    /**
-     * Exact sleep duration until the next rotation check, always respecting the rate limit.
-     * Sleeps straight until `fetchedAt + 28 days` so JobScheduler wakes at most once a month.
-     */
+    /** Next wakeup delay for JobScheduler (24h steady state, respecting retry backoff). */
     fun nextCheckDelayMs(stored: StoredPif?, now: Long = System.currentTimeMillis()): Long {
+        val lastAttempt = store.getLong(IntegrityKeys.PIF_LAST_AUTO_ATTEMPT)
         val base = when {
             stored == null || stored.source == PifSource.BUILT_IN -> 0L
-            stored.source == PifSource.IMPORTED -> FALLBACK_INTERVAL_MS
-            stored.fetchedAt <= 0L -> 0L
-            else -> (stored.fetchedAt + ROTATE_INTERVAL_MS - now).coerceIn(0L, MAX_DELAY_MS)
+            lastAttempt <= 0L -> HEALTH_CHECK_INTERVAL_MS
+            else -> (lastAttempt + HEALTH_CHECK_INTERVAL_MS - now).coerceIn(0L, HEALTH_CHECK_INTERVAL_MS)
         }
         return maxOf(base, remainingRateLimitMs(now))
     }
 
-    suspend fun rotate(pif: PifRepository): Result = withContext(Dispatchers.IO) {
+    /**
+     * Checks live Play Integrity verdict and heals automatically if the active profile dropped
+     * below target. Custom URL feeds fall back to fetching from the custom URL first.
+     */
+    suspend fun checkAndHeal(
+        context: Context,
+        pif: PifRepository,
+        keybox: KeyboxRepository,
+    ): Result = withContext(Dispatchers.IO) {
         store.putLong(IntegrityKeys.PIF_LAST_AUTO_ATTEMPT, System.currentTimeMillis())
-        when (val primary = pif.update()) {
-            is PifUpdate.Updated -> finishUpdated(primary)
-            is PifUpdate.Failed -> {
-                if (pif.channel == PifChannel.CANARY && pif.customUrl.isBlank()) {
-                    val originalDevice = pif.device
-                    for (fallback in GoogleFeed.CANARY_FALLBACK_DEVICES) {
-                        if (fallback.id == originalDevice) continue
-                        pif.device = fallback.id
-                        val retry = pif.update(PifChannel.CANARY)
-                        if (retry is PifUpdate.Updated) {
-                            return@withContext finishUpdated(retry)
-                        }
-                    }
-                    pif.device = originalDevice
-                }
-                val detail = primary.attempts.lastOrNull()?.failure?.detail
-                    ?: primary.attempts.lastOrNull()?.failure?.kind?.name?.lowercase()
-                    ?: "unknown"
-                record("failed:$detail")
-                Result.Failed(detail)
+
+        // If the user configured a custom feed URL and the profile is stale (>= 28d), refresh it first.
+        if (pif.customUrl.isNotBlank()) {
+            val cur = pif.current()
+            if (cur == null || System.currentTimeMillis() - cur.fetchedAt >= CUSTOM_REFRESH_MS) {
+                pif.update()
+            }
+        }
+
+        val finder = PifSmartFinder(context, store, pif, keybox)
+        when (val res = finder.findWorking(forceProbe = false)) {
+            is PifSmartFinder.Result.AlreadyOptimal -> {
+                record("ok:${res.verdict.tier.name.lowercase()}:${res.stored.profile.device}")
+                Result.Healthy(res.stored, res.verdict.tier)
+            }
+            is PifSmartFinder.Result.Healed -> {
+                record("healed:${res.verdict.tier.name.lowercase()}:${res.stored.profile.device}")
+                Result.Healed(res.stored, res.verdict.tier, res.probes)
+            }
+            is PifSmartFinder.Result.Improved -> {
+                record("improved:${res.verdict.tier.name.lowercase()}:${res.stored.profile.device}")
+                Result.Healed(res.stored, res.verdict.tier, res.probes)
+            }
+            is PifSmartFinder.Result.KeyboxInvalid -> {
+                record("keybox:${res.reason}")
+                Result.Failed("keybox_${res.reason}")
+            }
+            is PifSmartFinder.Result.Unavailable -> {
+                val reason = res.failure.kind.name.lowercase()
+                record("unavailable:$reason")
+                Result.Failed(reason)
+            }
+            is PifSmartFinder.Result.Exhausted -> {
+                record("exhausted:${res.probes}")
+                Result.Failed("exhausted")
             }
         }
     }
-
-    private fun finishUpdated(updated: PifUpdate.Updated): Result =
-        if (updated.changed) {
-            record("ok:${updated.stored.profile.device}")
-            Result.Rotated(updated.stored)
-        } else {
-            record("unchanged")
-            Result.Unchanged(updated.stored)
-        }
 
     private fun record(result: String) =
         store.putString(IntegrityKeys.PIF_LAST_AUTO_RESULT, result)
@@ -109,14 +123,11 @@ class PifRotation(private val store: SecureStore) {
     companion object {
         const val DAY_MS = 86_400_000L
         const val HOUR_MS = 3_600_000L
-        /** Monthly cadence matching Google's Canary/Beta fingerprint refresh window. */
-        const val ROTATE_INTERVAL_MS = 28 * DAY_MS
-        /** Re-check next week if Google has not published a newer build yet. */
-        const val UNCHANGED_RECHECK_MS = 7 * DAY_MS
-        /** Backoff after a failed fetch or network error. */
-        const val RETRY_INTERVAL_MS = 12 * HOUR_MS
-        /** Slow re-check when a manually imported profile is currently active. */
-        const val FALLBACK_INTERVAL_MS = 7 * DAY_MS
-        private const val MAX_DELAY_MS = 30 * DAY_MS
+        /** Daily silent Play Integrity health check (1 probe/day when healthy). */
+        const val HEALTH_CHECK_INTERVAL_MS = 24 * HOUR_MS
+        /** Backoff after a transient network/Play Store error or exhausted search. */
+        const val RETRY_INTERVAL_MS = 6 * HOUR_MS
+        /** Refresh cadence for user-configured custom PIF feed URLs. */
+        const val CUSTOM_REFRESH_MS = 28 * DAY_MS
     }
 }

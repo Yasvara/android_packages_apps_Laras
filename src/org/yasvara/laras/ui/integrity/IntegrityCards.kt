@@ -93,12 +93,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.yasvara.laras.R
-import org.yasvara.laras.data.integrity.CanaryTier
-import org.yasvara.laras.data.integrity.GoogleFeed
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifProfile
 import org.yasvara.laras.data.integrity.PifSource
 import org.yasvara.laras.data.integrity.Revocation
+import org.yasvara.laras.data.integrity.Tier
 import org.yasvara.laras.ui.components.CheckSwitch
 import org.yasvara.laras.ui.components.LarasSurfaces
 import org.yasvara.laras.ui.components.StatusLine
@@ -253,6 +252,8 @@ private fun NoticeLine(notice: Notice?) {
 internal fun ProfileSheet(
     ui: PifUi,
     onDismiss: () -> Unit,
+    onSmartFind: () -> Unit,
+    onCancelSmartFind: () -> Unit,
     onUpdate: () -> Unit,
     onOpenDevicePicker: () -> Unit,
     onOpenSavedProfiles: () -> Unit,
@@ -364,19 +365,51 @@ internal fun ProfileSheet(
             }
         }
 
-        Button(
-            onClick = onUpdate,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = CircleShape,
-            enabled = !ui.updating,
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (ui.updating) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.integrity_pif_update))
+            Button(
+                onClick = if (ui.probeProgress != null) onCancelSmartFind else onSmartFind,
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = CircleShape,
+                enabled = !ui.updating || ui.probeProgress != null,
+            ) {
+                if (ui.updating) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    if (ui.probeProgress != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.cancel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Icon(Icons.Rounded.AutoFixHigh, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.pif_smart_find),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            FilledTonalIconButton(
+                onClick = onUpdate,
+                enabled = !ui.updating,
+                modifier = Modifier.size(52.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.integrity_pif_update),
+                )
+            }
+        }
+
+        if (ui.probeProgress != null) {
+            StatusLine(Icons.Rounded.AutoFixHigh, Tone.NEUTRAL, ui.probeProgress)
         }
 
         NoticeLine(ui.notice)
@@ -541,7 +574,7 @@ internal fun PixelDevicePickerSheet(
 
     val generations = listOf(
         "all" to stringResource(R.string.pif_filter_all),
-        "recommended" to stringResource(R.string.pif_filter_recommended),
+        "verified" to stringResource(R.string.pif_filter_verified),
         "11" to "Pixel 11",
         "10" to "Pixel 10",
         "9" to "Pixel 9",
@@ -550,16 +583,18 @@ internal fun PixelDevicePickerSheet(
     )
 
     val newestFirst = ui.googleDevices.reversed()
-    val ordered = if (ui.channel == PifChannel.CANARY) {
-        newestFirst.sortedBy { GoogleFeed.canaryTier(it.id).ordinal }
-    } else {
-        newestFirst
+    val ordered = newestFirst.sortedByDescending { dev ->
+        when (ui.verifiedDevices[dev.id]) {
+            Tier.STRONG -> 2
+            Tier.DEVICE -> 1
+            else -> 0
+        }
     }
     val q = query.trim().lowercase()
     val filtered = ordered.filter { dev ->
         val matchesGen = when (genFilter) {
             "all" -> true
-            "recommended" -> GoogleFeed.canaryTier(dev.id) != CanaryTier.STANDARD
+            "verified" -> dev.id in ui.verifiedDevices
             "11" -> dev.model.contains("Pixel 11", ignoreCase = true)
             "10" -> dev.model.contains("Pixel 10", ignoreCase = true)
             "9" -> dev.model.contains("Pixel 9", ignoreCase = true)
@@ -675,29 +710,24 @@ internal fun PixelDevicePickerSheet(
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            val tier = GoogleFeed.canaryTier(device.id)
-                            if (tier != CanaryTier.STANDARD) {
-                                val badgeColor = if (tier == CanaryTier.RECOMMENDED) {
+                            val verifiedTier = ui.verifiedDevices[device.id]
+                            if (verifiedTier != null) {
+                                val badgeColor = if (verifiedTier == Tier.STRONG) {
                                     MaterialTheme.colorScheme.tertiaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.secondaryContainer
                                 }
-                                val badgeTextColor = if (tier == CanaryTier.RECOMMENDED) {
+                                val badgeTextColor = if (verifiedTier == Tier.STRONG) {
                                     MaterialTheme.colorScheme.onTertiaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSecondaryContainer
-                                }
-                                val badgeLabel = if (tier == CanaryTier.RECOMMENDED) {
-                                    stringResource(R.string.pif_badge_recommended)
-                                } else {
-                                    stringResource(R.string.pif_badge_rkp)
                                 }
                                 Surface(
                                     shape = CircleShape,
                                     color = badgeColor,
                                 ) {
                                     Text(
-                                        badgeLabel,
+                                        stringResource(verifiedTier.label()),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = badgeTextColor,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

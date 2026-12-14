@@ -25,6 +25,9 @@ object IntegrityKeys {
     const val PIF_AUTO_ROTATE = "yasvara_pif_auto_rotate"
     const val PIF_LAST_AUTO_ATTEMPT = "yasvara_pif_last_auto_attempt"
     const val PIF_LAST_AUTO_RESULT = "yasvara_pif_last_auto_result"
+    /** Keybox-scoped live verdict memory (`ok` & 24h `fail` cooldown) for smart PIF selection. */
+    const val PIF_HEALTH_CACHE = "yasvara_pif_health_cache"
+    const val KEYBOX_STAMP = YasvaraIntegrityContract.SECURE_KEYBOX_STAMP
     const val SPOOF_MODE = YasvaraIntegrityContract.SECURE_SPOOF_MODE
     const val PHOTOS_SPOOF = YasvaraIntegrityContract.SECURE_PHOTOS_SPOOF
     const val SNAP_SPOOF = YasvaraIntegrityContract.SECURE_SNAP_SPOOF

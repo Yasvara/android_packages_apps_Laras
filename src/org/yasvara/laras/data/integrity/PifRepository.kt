@@ -177,12 +177,61 @@ class PifRepository(private val context: Context, private val store: SecureStore
         }
     }
 
-    /** Activates a library profile by fingerprint. Returns null when unknown. */
+    /** Activates a library profile by fingerprint and syncs selector device/channel. */
     fun activate(fingerprint: String): StoredPif? {
         val profile = library().firstOrNull { it.fingerprint == fingerprint } ?: return null
-        save(profile, PifSource.of(store.getString(IntegrityKeys.PIF_SOURCE)) ?: PifSource.IMPORTED)
-        return current()
+        val source = PifSource.of(store.getString(IntegrityKeys.PIF_SOURCE)) ?: PifSource.IMPORTED
+        return applyProfile(profile, source, syncSelector = true)
     }
+
+    /**
+     * Persists [profile] into Settings + library and optionally aligns [device] and [channel]
+     * with the profile so future updates stay consistent with what is actually running.
+     */
+    fun applyProfile(
+        profile: PifProfile,
+        source: PifSource,
+        channelOverride: PifChannel? = null,
+        syncSelector: Boolean = true,
+    ): StoredPif {
+        mergeLibrary(listOf(profile))
+        save(profile, source)
+        if (syncSelector) {
+            if (profile.device.isNotEmpty()) device = profile.device
+            channel = channelOverride ?: inferChannel(profile)
+        }
+        return current() ?: StoredPif(profile, source, System.currentTimeMillis())
+    }
+
+    /** Captures the active PIF settings so a failed smart probe can roll back atomically. */
+    fun snapshot(): Snapshot = Snapshot(
+        rawConfig = store.getString(IntegrityKeys.PIF_CONFIG),
+        rawSource = store.getString(IntegrityKeys.PIF_SOURCE),
+        fetchedAt = store.getLong(IntegrityKeys.PIF_LAST_FETCH),
+        device = device,
+        channel = channel,
+    )
+
+    /** Restores a previously captured [Snapshot] without disturbing library history. */
+    fun restore(snap: Snapshot) {
+        store.putString(IntegrityKeys.PIF_CONFIG, snap.rawConfig)
+        store.putString(IntegrityKeys.PIF_SOURCE, snap.rawSource)
+        store.putLong(IntegrityKeys.PIF_LAST_FETCH, snap.fetchedAt)
+        device = snap.device
+        channel = snap.channel
+    }
+
+    /** Fetches live Google builds for a specific [target] device + [channel] without activating. */
+    suspend fun fetchGoogleBuilds(target: GoogleDevice, channel: PifChannel): List<PifProfile> =
+        GoogleFeed.builds(context, store, target, channel)
+
+    class Snapshot(
+        val rawConfig: String,
+        val rawSource: String,
+        val fetchedAt: Long,
+        val device: String,
+        val channel: PifChannel,
+    )
 
     /** Drops the stored profile so the engine falls back to the built-in one. */
     fun resetToBuiltIn() {
@@ -249,6 +298,19 @@ class PifRepository(private val context: Context, private val store: SecureStore
     companion object {
         private const val MAX_BYTES = 256 * 1024
         private const val BUILT_IN_PATH = YasvaraIntegrityContract.PIF_FALLBACK_PATH
+
+        /** Infers the update channel from a profile's fingerprint/product naming. */
+        fun inferChannel(profile: PifProfile): PifChannel {
+            val fp = profile.fingerprint
+            val prod = profile.product
+            return when {
+                fp.contains(":CANARY/", ignoreCase = true) || profile.id.startsWith("ZP", ignoreCase = true) ->
+                    PifChannel.CANARY
+                prod.endsWith("_beta", ignoreCase = true) || fp.contains("_beta/", ignoreCase = true) ->
+                    PifChannel.BETA
+                else -> PifChannel.STABLE
+            }
+        }
     }
 }
 

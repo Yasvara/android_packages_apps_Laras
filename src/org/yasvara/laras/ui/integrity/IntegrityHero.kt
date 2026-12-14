@@ -253,7 +253,11 @@ private fun NextStep(
 ) {
     val issue = state.issue
     when {
-        issue != null -> Step(stringResource(issue.message()), stringResource(issue.action())) { onFix(issue) }
+        issue != null -> Step(
+            text = state.pif.probeProgress ?: stringResource(issue.message()),
+            action = stringResource(issue.action()),
+            busy = (issue == Issue.WEAK_VERDICT || issue == Issue.STALE_PROFILE) && state.pif.updating,
+        ) { onFix(issue) }
         state.restartPending -> Step(
             stringResource(R.string.restart_pending),
             stringResource(R.string.restart_apply),
@@ -303,12 +307,14 @@ private fun Step(
 private fun Issue.message() = when (this) {
     Issue.KEYBOX_REVOKED -> R.string.issue_keybox_revoked
     Issue.KEYBOX_EXPIRED -> R.string.issue_keybox_expired
+    Issue.WEAK_VERDICT -> R.string.issue_weak_verdict
     Issue.STALE_PROFILE -> R.string.issue_stale_profile
 }
 
 private fun Issue.action() = when (this) {
     Issue.KEYBOX_REVOKED, Issue.KEYBOX_EXPIRED -> R.string.keybox_replace
-    Issue.STALE_PROFILE -> R.string.integrity_pif_update
+    Issue.WEAK_VERDICT -> R.string.pif_smart_fix_action
+    Issue.STALE_PROFILE -> R.string.pif_smart_fix_action
 }
 
 internal fun Tier.label() = when (this) {

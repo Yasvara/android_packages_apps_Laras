@@ -33,10 +33,13 @@ class IntegrityCheckProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val ctx = context ?: throw IllegalStateException("No context")
         enforceCaller(ctx)
+        if (method == METHOD_HEAL) {
+            return runHeal(ctx, arg, extras)
+        }
         if (method != METHOD_CHECK) {
             return Bundle().apply {
                 putString("status", "error")
-                putString("error_message", "Unknown method: $method (supported: check)")
+                putString("error_message", "Unknown method: $method (supported: check, heal)")
             }
         }
         val playOnly = arg == "play_only" || extras?.getBoolean("play_only", false) == true
@@ -140,8 +143,87 @@ class IntegrityCheckProvider : ContentProvider() {
         uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?,
     ): Int = 0
 
+    private fun runHeal(ctx: android.content.Context, arg: String?, extras: Bundle?): Bundle {
+        val force = arg == "force" || extras?.getBoolean("force", false) == true
+        val maxProbes = extras?.getInt("max_probes", PifSmartFinder.DEFAULT_MAX_PROBES)
+            ?: PifSmartFinder.DEFAULT_MAX_PROBES
+        val store = SecureStore(ctx.contentResolver)
+        val pif = PifRepository(ctx, store)
+        val keybox = KeyboxRepository(ctx, store)
+        val finder = PifSmartFinder(ctx, store, pif, keybox)
+        val res = runBlocking { finder.findWorking(forceProbe = force, maxProbes = maxProbes) }
+        val json = JSONObject()
+        val out = Bundle()
+        when (res) {
+            is PifSmartFinder.Result.AlreadyOptimal -> {
+                out.putString("status", "ok")
+                out.putString("action", "already_optimal")
+                out.putString("tier", res.verdict.tier.name)
+                out.putString("device", res.stored.profile.device)
+                out.putString("fingerprint", res.stored.profile.fingerprint)
+                out.putInt("probes", 0)
+                json.put("status", "ok").put("action", "already_optimal")
+                    .put("tier", res.verdict.tier.name)
+                    .put("device", res.stored.profile.device)
+                    .put("fingerprint", res.stored.profile.fingerprint)
+                    .put("probes", 0)
+            }
+            is PifSmartFinder.Result.Healed -> {
+                out.putString("status", "ok")
+                out.putString("action", "healed")
+                out.putString("tier", res.verdict.tier.name)
+                out.putString("device", res.stored.profile.device)
+                out.putString("fingerprint", res.stored.profile.fingerprint)
+                out.putInt("probes", res.probes)
+                json.put("status", "ok").put("action", "healed")
+                    .put("tier", res.verdict.tier.name)
+                    .put("device", res.stored.profile.device)
+                    .put("fingerprint", res.stored.profile.fingerprint)
+                    .put("probes", res.probes)
+            }
+            is PifSmartFinder.Result.Improved -> {
+                out.putString("status", "ok")
+                out.putString("action", "improved")
+                out.putString("tier", res.verdict.tier.name)
+                out.putString("device", res.stored.profile.device)
+                out.putString("fingerprint", res.stored.profile.fingerprint)
+                out.putInt("probes", res.probes)
+                json.put("status", "ok").put("action", "improved")
+                    .put("tier", res.verdict.tier.name)
+                    .put("device", res.stored.profile.device)
+                    .put("fingerprint", res.stored.profile.fingerprint)
+                    .put("probes", res.probes)
+            }
+            is PifSmartFinder.Result.KeyboxInvalid -> {
+                out.putString("status", "error")
+                out.putString("action", "keybox_invalid")
+                out.putString("error_message", res.reason)
+                json.put("status", "error").put("action", "keybox_invalid").put("error_message", res.reason)
+            }
+            is PifSmartFinder.Result.Unavailable -> {
+                out.putString("status", "error")
+                out.putString("action", "unavailable")
+                out.putString("error_kind", res.failure.kind.name)
+                out.putString("error_message", res.failure.detail)
+                json.put("status", "error").put("action", "unavailable")
+                    .put("error_kind", res.failure.kind.name).put("error_message", res.failure.detail)
+            }
+            is PifSmartFinder.Result.Exhausted -> {
+                out.putString("status", "exhausted")
+                out.putString("action", "exhausted")
+                out.putString("target", res.target.name)
+                out.putInt("probes", res.probes)
+                json.put("status", "exhausted").put("action", "exhausted")
+                    .put("target", res.target.name).put("probes", res.probes)
+            }
+        }
+        out.putString("json", json.toString())
+        return out
+    }
+
     private companion object {
         const val METHOD_CHECK = "check"
+        const val METHOD_HEAL = "heal"
         const val PERMISSION_WRITE = "yasvara.permission.WRITE_ATTESTATION"
         const val DEFAULT_TIMEOUT_MS = 25_000L
     }

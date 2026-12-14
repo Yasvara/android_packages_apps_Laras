@@ -41,20 +41,24 @@ class PifRotationJobService : JobService() {
                     return@launch
                 }
                 val pif = PifRepository(applicationContext, store)
+                val keybox = KeyboxRepository(applicationContext, store)
                 val now = System.currentTimeMillis()
                 val stored = pif.current()
                 if (rotation.due(stored, pifEnabled, now) && rotation.attemptAllowed(now)) {
-                    when (val result = rotation.rotate(pif)) {
-                        is PifRotation.Result.Rotated -> {
-                            Log.i(TAG, "PIF fingerprint rotated to ${result.stored.profile.device}")
-                            nextDelayMs = rotation.nextCheckDelayMs(result.stored)
+                    when (val result = rotation.checkAndHeal(applicationContext, pif, keybox)) {
+                        is PifRotation.Result.Healthy -> {
+                            Log.i(TAG, "PIF healthy (${result.tier}) on ${result.stored.profile.device}")
+                            nextDelayMs = PifRotation.HEALTH_CHECK_INTERVAL_MS
                         }
-                        is PifRotation.Result.Unchanged -> {
-                            Log.i(TAG, "PIF fingerprint already up to date")
-                            nextDelayMs = PifRotation.UNCHANGED_RECHECK_MS
+                        is PifRotation.Result.Healed -> {
+                            Log.i(
+                                TAG,
+                                "PIF auto-healed to ${result.stored.profile.device} (${result.tier}) in ${result.probes} probe(s)",
+                            )
+                            nextDelayMs = PifRotation.HEALTH_CHECK_INTERVAL_MS
                         }
                         is PifRotation.Result.Failed -> {
-                            Log.w(TAG, "PIF fingerprint rotation failed: ${result.detail}")
+                            Log.w(TAG, "PIF auto-heal deferred: ${result.detail}")
                             nextDelayMs = PifRotation.RETRY_INTERVAL_MS
                         }
                     }

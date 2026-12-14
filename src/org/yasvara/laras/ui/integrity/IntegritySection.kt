@@ -55,7 +55,8 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onRestart = viewModel::restartPlayServices,
             onFix = { issue ->
                 when (issue) {
-                    Issue.STALE_PROFILE -> viewModel.updateProfile()
+                    Issue.WEAK_VERDICT -> viewModel.smartFindProfile(forceProbe = false)
+                    Issue.STALE_PROFILE -> viewModel.smartFindProfile(forceProbe = true)
                     Issue.KEYBOX_REVOKED, Issue.KEYBOX_EXPIRED -> sheet = OpenSheet.KEYBOX
                 }
             },
@@ -74,6 +75,8 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
         OpenSheet.PROFILE -> ProfileSheet(
             ui = state.pif,
             onDismiss = { sheet = null },
+            onSmartFind = { viewModel.smartFindProfile(forceProbe = false) },
+            onCancelSmartFind = viewModel::cancelSmartFind,
             onUpdate = viewModel::updateProfile,
             onOpenDevicePicker = { sheet = OpenSheet.PIXEL_PICKER },
             onOpenSavedProfiles = { sheet = OpenSheet.SAVED_PROFILES },
