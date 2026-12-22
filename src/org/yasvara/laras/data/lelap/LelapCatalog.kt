@@ -82,6 +82,19 @@ object LelapCatalog {
             ),
         ),
         Cut(
+            "ad_privacy", CutGroup.DIAGNOSTICS, Risk.SAFE,
+            R.string.lelap_cut_ad_privacy, R.string.lelap_cut_ad_privacy_summary,
+            listOf(
+                Rule(PACKAGE, "com.android.adservices.api"),
+                Rule(PACKAGE, "com.android.ondevicepersonalization.services"),
+                Rule(PACKAGE, "com.android.federatedcompute.services"),
+                Rule(SETTING, "global:adservices_enabled=0"),
+                Rule(SETTING, "secure:adid_enabled=0"),
+                Rule(SETTING, "secure:limit_ad_tracking=1"),
+                Rule(SETTING, "global:multi_cb=0"),
+            ),
+        ),
+        Cut(
             "collection", CutGroup.DIAGNOSTICS, Risk.SAFE,
             R.string.lelap_cut_collection, R.string.lelap_cut_collection_summary,
             listOf(Rule(SENSOR, "com.google.android.location.collectionlib")),

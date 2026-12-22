@@ -23,6 +23,11 @@
     <string name="play_field_fingerprint">Build fingerprint</string>
     <string name="play_field_device">Merek · Perangkat · Model</string>
     <string name="play_field_test_id">TestId</string>
+    <string name="play_field_protect_cert">Sertifikasi Play Protect</string>
+    <string name="play_protect_cert_certified">Play Protect: Perangkat tersertifikasi</string>
+    <string name="play_protect_cert_healed">Play Protect: Perangkat tersertifikasi (pulih otomatis)</string>
+    <string name="play_protect_cert_uncertified">Play Protect: Perangkat tidak tersertifikasi</string>
+    <string name="play_protect_cert_unavailable">Play Protect: Sertifikasi tidak tersedia</string>
     <string name="play_err_missing">Google Play Store tidak terpasang</string>
     <string name="play_err_no_account">Masuk ke akun Google di Play Store</string>
     <string name="play_err_auth">Gagal autentikasi ke Google Play</string>

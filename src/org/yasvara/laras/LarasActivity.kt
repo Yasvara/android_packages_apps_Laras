@@ -66,6 +66,7 @@ class LarasActivity : ComponentActivity() {
         ACTION_LAYANG -> Route.Group(SystemGroup.MULTITASKING)
         ACTION_SAMAR -> Route.Samar
         ACTION_TEMPEL -> Route.Tempel
+        ACTION_UNDUH -> Route.Unduh(intent.getStringExtra(UnduhActivity.EXTRA_URI))
         ACTION_LAUNCHER -> Route.Editor(Surface.HOME_SCREEN)
         TileService.ACTION_QS_TILE_PREFERENCES -> {
             val comp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -88,6 +89,7 @@ class LarasActivity : ComponentActivity() {
         const val ACTION_LAUNCHER = "org.yasvara.laras.action.LAUNCHER"
         const val ACTION_SAMAR = "org.yasvara.laras.action.SAMAR"
         const val ACTION_TEMPEL = "org.yasvara.laras.action.TEMPEL"
+        const val ACTION_UNDUH = "org.yasvara.laras.action.UNDUH"
         private const val ACTION_APP_UPDATES = "org.yasvara.laras.action.APP_UPDATES"
         private const val ACTION_AKAR = "org.yasvara.laras.action.AKAR"
         private const val ACTION_KAIT = "org.yasvara.laras.action.KAIT"

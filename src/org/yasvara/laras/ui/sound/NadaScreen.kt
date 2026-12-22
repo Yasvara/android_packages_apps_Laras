@@ -169,10 +169,10 @@ private val BUILT_IN = listOf(
             "exc.on:1|exc.amount:28|exc.freq:4800|" +
             "mbc.on:1|mbc.xlow:320|mbc.xhigh:3500|mbc.threshold:-20.0|mbc.ratio:2.4|mbc.attack:10.0|mbc.release:110|" +
             "mbc.makeup:2.0|mbc.auto_makeup:1|mbc.adapt_rel:1|" +
-            "loud.on:1|loud.target:-13.0|loud.max:7.5|loud.speed:2.5|" +
+            "loud.on:0|loud.target:-13.0|loud.max:7.5|loud.speed:0.5|" +
             "out.gain:2.2|lim.ceiling:-0.3|lim.release:65|lim.adapt_rel:1",
         setOf("spk"), "Measured on this phone: 5-band cut-first EQ (630 Hz–11.5 kHz SD 3.2 → 2.3 dB) with 520 Hz body fill, " +
-            "2.85 kHz anti-harshness pocket, 6.2–9.8 kHz air lift, 4.8 kHz Exciter, protective DynEQ, 3-band MBC & -13 LUFS levelling."),
+            "2.85 kHz anti-harshness pocket, 6.2–9.8 kHz air lift, 4.8 kHz Exciter, protective DynEQ & 3-band MBC (CPU loudness leveler off by default for instant start with HW-DSP)."),
     Preset("Speaker · pure clean",
         "on:1|pre.auto:1|eq.on:1|eq.bands:pk/520/3.2/1.35,pk/1150/-0.8/1.20,pk/2850/-1.2/1.50,pk/6200/0.8/2.20,pk/9800/3.2/1.35|" +
             "bass.on:1|bass.freq:150|bass.gain:0.0|bass.harm:22|bass.cut:230|" +

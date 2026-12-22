@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Yasvara Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="df_section_expert">Mode pakar</string>
+    <string name="df_section_hbm">Kecerahan tinggi</string>
+    <string name="df_section_eyecare">Kertas &amp; pelindung mata ritmis</string>
+    <string name="df_section_panel">Daya &amp; mode panel</string>
+
+    <string name="df_expert_enabled">Penyetelan warna pakar</string>
+    <string name="df_expert_enabled_summary">Atur gain RGB, gamma, dan HSV langsung di DSPP</string>
+    <string name="df_expert_gamut">Gamut warna</string>
+    <string name="df_gamut_native">Asli panel</string>
+    <string name="df_gamut_original">Original</string>
+    <string name="df_gamut_p3">DCI-P3</string>
+    <string name="df_gamut_srgb">sRGB</string>
+    <string name="df_expert_r">Gain merah</string>
+    <string name="df_expert_g">Gain hijau</string>
+    <string name="df_expert_b">Gain biru</string>
+    <string name="df_expert_gamma">Gamma (×100)</string>
+    <string name="df_expert_gamma_summary">220 setara dengan gamma standar 2,20</string>
+    <string name="df_expert_hue">Rona (Hue)</string>
+    <string name="df_expert_saturation">Saturasi</string>
+    <string name="df_expert_value">Nilai (Value)</string>
+    <string name="df_expert_contrast">Kontras</string>
+    <string name="df_expert_reset">Reset pakar</string>
+
+    <string name="df_hbm_enabled">HBM overdrive</string>
+    <string name="df_hbm_enabled_summary">Paksa kecerahan puncak sinar matahari lewat HBM perangkat keras</string>
+    <string name="df_hbm_timeout">Batas waktu HBM</string>
+    <string name="df_hbm_timeout_off">Tanpa batas</string>
+    <string name="df_hbm_timeout_5m">5 mnt</string>
+    <string name="df_hbm_timeout_10m">10 mnt</string>
+    <string name="df_hbm_timeout_15m">15 mnt</string>
+
+    <string name="df_eyecare_mode">Mode pelindung mata</string>
+    <string name="df_eyecare_mode_summary">Kehangatan perangkat keras, tekstur kertas, dan mode ritmis</string>
+    <string name="df_eyecare_off">Mati</string>
+    <string name="df_eyecare_classic">Klasik</string>
+    <string name="df_eyecare_paper">Kertas</string>
+    <string name="df_eyecare_rhythmic">Ritmis</string>
+    <string name="df_eyecare_strength">Kekuatan hangat</string>
+    <string name="df_eyecare_strength_summary">Intensitas filter cahaya biru (50–255)</string>
+
+    <string name="df_dark_mode">Mode gelap panel</string>
+    <string name="df_dark_mode_summary">Optimalkan perangkat keras OLED untuk tampilan gelap</string>
+    <string name="df_dyn_elvss">ELVSS dinamis</string>
+    <string name="df_dyn_elvss_summary">Sesuaikan tegangan katoda OLED secara dinamis untuk hemat daya</string>
+    <string name="df_vidle">Video idle (Vidle)</string>
+    <string name="df_vidle_summary">Kurangi daya refresh panel saat bingkai statis</string>
+    <string name="df_pu_mode">Pembaruan parsial (PU mode)</string>
+    <string name="df_pu_mode_summary">Segarkan hanya area layar yang berubah</string>
+</resources>

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Yasvara Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Unduh: Native Rust Download & BitTorrent Manager -->
+    <string name="unduh_title">Unduh</string>
+    <string name="unduh_entry_summary">Parallel HTTP/HTTPS &amp; BitTorrent downloader with 0 KB idle RAM</string>
+    <string name="unduh_hero_subtitle">Native Rust engine · Adaptive pipeline · Download-only BitTorrent</string>
+
+    <string name="unduh_tab_downloads">Downloads</string>
+    <string name="unduh_tab_settings">Settings</string>
+
+    <string name="unduh_filter_all">All</string>
+    <string name="unduh_filter_active">Active</string>
+    <string name="unduh_filter_torrents">Torrents</string>
+    <string name="unduh_filter_done">Done</string>
+
+    <string name="unduh_stat_speed">Speed</string>
+    <string name="unduh_stat_active">Active</string>
+    <string name="unduh_stat_done">Completed</string>
+
+    <string name="unduh_action_new">New download</string>
+    <string name="unduh_action_open_torrent">Open .torrent</string>
+    <string name="unduh_action_start">Start download</string>
+    <string name="unduh_action_paste">Paste</string>
+    <string name="unduh_action_pause">Pause</string>
+    <string name="unduh_action_resume">Resume</string>
+    <string name="unduh_action_cancel">Cancel</string>
+    <string name="unduh_action_open_folder">Downloads</string>
+    <string name="unduh_action_copy_link">Copy link</string>
+    <string name="unduh_action_delete">Delete</string>
+    <string name="unduh_action_remove">Remove</string>
+    <string name="unduh_action_clear_done">Clear history</string>
+    <string name="unduh_delete_title">Delete download</string>
+    <string name="unduh_delete_body">Remove \"%1$s\" from your download history?</string>
+    <string name="unduh_delete_also_file">Also delete downloaded file</string>
+    <string name="unduh_toast_link_copied">Link copied</string>
+    <string name="unduh_toast_deleted">Download removed</string>
+    <string name="unduh_action_ping">Ping daemon</string>
+    <string name="unduh_action_pin">Pin to home screen</string>
+
+    <string name="unduh_sheet_title">New download</string>
+    <string name="unduh_sheet_subtitle">Paste an HTTP/HTTPS URL, a magnet link, or pick a .torrent file.</string>
+    <string name="unduh_sheet_url_label">URL or magnet link</string>
+    <string name="unduh_sheet_url_placeholder">https://… or magnet:?xt=urn:btih:…</string>
+    <string name="unduh_sheet_segments_label">Parallel segments</string>
+    <string name="unduh_sheet_dest_label">Saved to /sdcard/Download</string>
+
+    <string name="unduh_empty_title">No downloads yet</string>
+    <string name="unduh_empty_body">Add a direct link, paste a magnet URI, or open a .torrent file from Chrome. unduhd sleeps at 0 KB RAM until needed.</string>
+
+    <string name="unduh_status_running">Downloading</string>
+    <string name="unduh_status_paused">Paused</string>
+    <string name="unduh_status_completed">Completed</string>
+    <string name="unduh_status_canceled">Canceled</string>
+    <string name="unduh_status_failed">Failed</string>
+    <string name="unduh_status_metadata">Fetching metadata…</string>
+
+    <string name="unduh_kind_http">HTTP</string>
+    <string name="unduh_kind_torrent">Torrent</string>
+
+    <string name="unduh_daemon_online">Daemon online</string>
+    <string name="unduh_daemon_idle">Idle · 0 KB RAM</string>
+    <string name="unduh_daemon_ping_ok">unduhd responded (pong)</string>
+    <string name="unduh_daemon_ping_fail">Could not reach unduhd socket</string>
+
+    <string name="unduh_setting_enabled">Enable Unduh offload</string>
+    <string name="unduh_setting_enabled_sub">Accelerate system DownloadManager HTTP/HTTPS transfers with parallel segments</string>
+    <string name="unduh_setting_browser_hook">Browser magnet &amp; .torrent hook</string>
+    <string name="unduh_setting_browser_hook_sub">Hand off magnet: and .torrent links directly from Chrome, Brave, and Edge</string>
+    <string name="unduh_setting_segments">Default parallel segments</string>
+    <string name="unduh_setting_segments_sub">Concurrent HTTP range connections per file (%1$d segments)</string>
+    <string name="unduh_setting_min_bytes">Minimum offload size</string>
+    <string name="unduh_setting_min_bytes_sub">Files smaller than this use standard single-stream transfer</string>
+    <string name="unduh_setting_drawer">Show Unduh in app drawer</string>
+    <string name="unduh_setting_drawer_sub">Keep a dedicated Unduh launcher icon alongside Laras</string>
+    <string name="unduh_setting_engine_title">Engine status</string>
+    <string name="unduh_setting_engine_sub">Download-only BitTorrent (BEP-3/5/9/10/11/15/23) · ARM64 NEON</string>
+
+    <string name="unduh_toast_started">Download started</string>
+    <string name="unduh_toast_failed">Failed to start download: %1$s</string>
+    <string name="unduh_toast_invalid_uri">Enter an http(s):// URL, magnet: link, or .torrent path</string>
+    <string name="unduh_toast_pinned">Unduh pinned to home screen</string>
+
+    <!-- Notifications -->
+    <string name="unduh_notif_channel_progress">Download progress</string>
+    <string name="unduh_notif_channel_progress_desc">Live progress bar, speed, and controls for active Unduh downloads</string>
+    <string name="unduh_notif_channel_result">Download alerts</string>
+    <string name="unduh_notif_channel_result_desc">Notifications when downloads finish or encounter an error</string>
+    <string name="unduh_notif_multi_title">Downloading %1$d files</string>
+    <string name="unduh_notif_multi_done_title">%1$d downloads complete</string>
+    <string name="unduh_notif_done_title">Download complete</string>
+    <string name="unduh_notif_failed_title">Download failed</string>
+    <string name="unduh_notif_starting">Starting download…</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The Yasvara Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="df_section_expert">Expert mode</string>
+    <string name="df_section_hbm">High brightness</string>
+    <string name="df_section_eyecare">Paper &amp; rhythmic eye care</string>
+    <string name="df_section_panel">Panel power &amp; display modes</string>
+
+    <string name="df_expert_enabled">Expert color tuning</string>
+    <string name="df_expert_enabled_summary">Fine-tune hardware DSPP RGB gain, gamma, and HSV</string>
+    <string name="df_expert_gamut">Color gamut</string>
+    <string name="df_gamut_native">Native</string>
+    <string name="df_gamut_original">Original</string>
+    <string name="df_gamut_p3">DCI-P3</string>
+    <string name="df_gamut_srgb">sRGB</string>
+    <string name="df_expert_r">Red gain</string>
+    <string name="df_expert_g">Green gain</string>
+    <string name="df_expert_b">Blue gain</string>
+    <string name="df_expert_gamma">Gamma (×100)</string>
+    <string name="df_expert_gamma_summary">220 equals standard 2.20 gamma</string>
+    <string name="df_expert_hue">Hue</string>
+    <string name="df_expert_saturation">Saturation</string>
+    <string name="df_expert_value">Value</string>
+    <string name="df_expert_contrast">Contrast</string>
+    <string name="df_expert_reset">Reset expert</string>
+
+    <string name="df_hbm_enabled">HBM overdrive</string>
+    <string name="df_hbm_enabled_summary">Force peak sunlight brightness via hardware HBM</string>
+    <string name="df_hbm_timeout">HBM auto-timeout</string>
+    <string name="df_hbm_timeout_off">No limit</string>
+    <string name="df_hbm_timeout_5m">5 min</string>
+    <string name="df_hbm_timeout_10m">10 min</string>
+    <string name="df_hbm_timeout_15m">15 min</string>
+
+    <string name="df_eyecare_mode">Eye care mode</string>
+    <string name="df_eyecare_mode_summary">Hardware warmth, paper texture, and rhythmic eye care</string>
+    <string name="df_eyecare_off">Off</string>
+    <string name="df_eyecare_classic">Classic</string>
+    <string name="df_eyecare_paper">Paper</string>
+    <string name="df_eyecare_rhythmic">Rhythmic</string>
+    <string name="df_eyecare_strength">Warmth strength</string>
+    <string name="df_eyecare_strength_summary">Blue-light filter intensity (50–255)</string>
+
+    <string name="df_dark_mode">Panel dark mode</string>
+    <string name="df_dark_mode_summary">Notify display hardware for dark-UI OLED optimization</string>
+    <string name="df_dyn_elvss">Dynamic ELVSS</string>
+    <string name="df_dyn_elvss_summary">Scale OLED cathode voltage dynamically to save panel power</string>
+    <string name="df_vidle">Video idle (Vidle)</string>
+    <string name="df_vidle_summary">Lower panel refresh power on static frames</string>
+    <string name="df_pu_mode">Partial update (PU mode)</string>
+    <string name="df_pu_mode_summary">Refresh only changed display regions</string>
+</resources>

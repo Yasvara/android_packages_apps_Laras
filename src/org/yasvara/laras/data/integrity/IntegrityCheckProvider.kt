@@ -82,6 +82,8 @@ class IntegrityCheckProvider : ContentProvider() {
                 out.putString("model", verdict.model)
                 out.putString("test_id", verdict.testId)
                 out.putLong("checked_at", verdict.checkedAt)
+                out.putString("play_protect_cert", verdict.playProtectCert.name)
+                out.putBoolean("play_protect_cert_healed", verdict.playProtectCertHealed)
                 out.putString("report", verdict.formattedReport())
 
                 json.put("status", "ok")
@@ -94,6 +96,8 @@ class IntegrityCheckProvider : ContentProvider() {
                 json.put("model", verdict.model)
                 json.put("test_id", verdict.testId)
                 json.put("checked_at", verdict.checkedAt)
+                json.put("play_protect_cert", verdict.playProtectCert.name)
+                json.put("play_protect_cert_healed", verdict.playProtectCertHealed)
             }
             is PlayStoreVerdict.Failure -> {
                 out.putString("status", "error")

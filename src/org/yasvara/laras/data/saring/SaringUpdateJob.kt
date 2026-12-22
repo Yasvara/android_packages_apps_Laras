@@ -12,7 +12,7 @@ import android.content.ComponentName
 import android.content.Context
 import kotlin.concurrent.thread
 
-/** Refreshes the lists once a day, on Wi-Fi while charging. */
+/** Refreshes the lists once a day on unmetered Wi-Fi. */
 class SaringUpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         thread(name = "saring-update") {
@@ -40,7 +40,6 @@ class SaringUpdateJob : JobService() {
                 JobInfo.Builder(ID, ComponentName(context, SaringUpdateJob::class.java))
                     .setPeriodic(DAY_MS)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .setRequiresCharging(true)
                     .setPersisted(true)
                     .build(),
             )

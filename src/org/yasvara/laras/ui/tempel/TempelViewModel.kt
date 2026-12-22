@@ -146,11 +146,19 @@ class TempelViewModel(private val app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val adapter = android.nfc.NfcAdapter.getDefaultAdapter(getApplication())
-                    adapter?.enable() == true
+                    if (adapter != null) {
+                        adapter.enable()
+                    } else {
+                        val lelap = android.os.ServiceManager.getService("yasvara_lelap")
+                            ?.let(com.android.server.yasvara.lelap.IYasvaraLelap.Stub::asInterface)
+                        lelap?.wakeNfc() == true
+                    }
                 }.getOrDefault(false)
             }
             if (!ok) {
                 _ui.update { it.copy(statusMessage = "Could not turn on NFC") }
+            } else {
+                refresh()
             }
         }
     }

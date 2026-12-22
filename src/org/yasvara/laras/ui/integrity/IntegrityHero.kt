@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import org.yasvara.laras.R
 import org.yasvara.laras.data.integrity.CheckState
 import org.yasvara.laras.data.integrity.IntegrityReport
+import org.yasvara.laras.data.integrity.PlayProtectCert
 import org.yasvara.laras.data.integrity.PlayStoreVerdict
 import org.yasvara.laras.data.integrity.Revocation
 import org.yasvara.laras.data.integrity.Tier
@@ -149,6 +150,10 @@ internal fun IntegrityHero(
                 KeyboxRevocationPill(state.keybox.revocation)
             }
 
+            if (verdict is PlayStoreVerdict.Success && verdict.playProtectCert != PlayProtectCert.UNKNOWN) {
+                PlayProtectCertPill(verdict.playProtectCert, verdict.playProtectCertHealed)
+            }
+
             Text(pathLine(state), style = MaterialTheme.typography.bodySmall)
 
             NextStep(state, onFix, onRestart, onRunCheck)
@@ -204,6 +209,43 @@ private fun KeyboxRevocationPill(revocation: Revocation) {
             colors.onSurfaceVariant,
             Icons.Rounded.Info,
             stringResource(R.string.integrity_keybox_present),
+        )
+    }
+    Surface(shape = CircleShape, color = bg, contentColor = fg) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, null, Modifier.size(16.dp))
+            Text(text, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun PlayProtectCertPill(cert: PlayProtectCert, healed: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val (bg, fg, icon, text) = when (cert) {
+        PlayProtectCert.CERTIFIED -> Quad(
+            colors.surface.copy(alpha = 0.72f),
+            colors.primary,
+            Icons.Rounded.VerifiedUser,
+            stringResource(
+                if (healed) R.string.play_protect_cert_healed else R.string.play_protect_cert_certified,
+            ),
+        )
+        PlayProtectCert.UNCERTIFIED -> Quad(
+            colors.error,
+            colors.onError,
+            Icons.Rounded.Error,
+            stringResource(R.string.play_protect_cert_uncertified),
+        )
+        PlayProtectCert.UNAVAILABLE, PlayProtectCert.UNKNOWN -> Quad(
+            colors.surface.copy(alpha = 0.6f),
+            colors.onSurfaceVariant,
+            Icons.Rounded.Info,
+            stringResource(R.string.play_protect_cert_unavailable),
         )
     }
     Surface(shape = CircleShape, color = bg, contentColor = fg) {
@@ -403,6 +445,18 @@ private fun ReportDetails(report: IntegrityReport) {
                 }
                 if (v.testId.isNotEmpty()) {
                     ReportField(stringResource(R.string.play_field_test_id), v.testId, monospace = true)
+                }
+                if (v.playProtectCert != PlayProtectCert.UNKNOWN) {
+                    val certText = when (v.playProtectCert) {
+                        PlayProtectCert.CERTIFIED -> stringResource(
+                            if (v.playProtectCertHealed) R.string.play_protect_cert_healed
+                            else R.string.play_protect_cert_certified,
+                        )
+                        PlayProtectCert.UNCERTIFIED -> stringResource(R.string.play_protect_cert_uncertified)
+                        PlayProtectCert.UNAVAILABLE, PlayProtectCert.UNKNOWN ->
+                            stringResource(R.string.play_protect_cert_unavailable)
+                    }
+                    ReportField(stringResource(R.string.play_field_protect_cert), certText)
                 }
             }
             is PlayStoreVerdict.Failure -> {

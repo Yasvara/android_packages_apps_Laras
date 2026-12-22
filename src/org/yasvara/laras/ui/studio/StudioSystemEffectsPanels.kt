@@ -9,6 +9,7 @@ package org.yasvara.laras.ui.studio
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import java.io.ByteArrayOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -87,6 +88,7 @@ import kotlinx.coroutines.withContext
 import org.yasvara.laras.catalog.Prefs
 import org.yasvara.laras.data.PrefSnapshot
 import org.yasvara.laras.data.theme.YasThemeJson
+import org.yasvara.laras.data.theme.YasStudioMediaProvider
 import org.yasvara.laras.data.theme.YasUdfpsIconProvider
 import org.yasvara.theme.YasThemeCoreJni
 
@@ -179,7 +181,9 @@ fun UdfpsCustomizerSection(
     LaunchedEffect(customUri) {
         customBmp =
             withContext(Dispatchers.IO) {
-                val f = File(File(context.filesDir, "udfps"), "custom_icon.png")
+                val deFile = File(File(context.createDeviceProtectedStorageContext().filesDir, "udfps"), "custom_icon.png")
+                val ceFile = File(File(context.filesDir, "udfps"), "custom_icon.png")
+                val f = if (deFile.exists()) deFile else ceFile
                 if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
             }
     }
@@ -211,8 +215,10 @@ fun UdfpsCustomizerSection(
                                 return@withContext "Rejected invalid PNG icon"
                             }
                         }
-                        val dir = File(context.filesDir, "udfps").apply { mkdirs() }
-                        File(dir, "custom_icon.png").writeBytes(pngBytes)
+                        val deDir = File(context.createDeviceProtectedStorageContext().filesDir, "udfps").apply { mkdirs() }
+                        File(deDir, "custom_icon.png").writeBytes(pngBytes)
+                        val ceDir = File(context.filesDir, "udfps").apply { mkdirs() }
+                        File(ceDir, "custom_icon.png").writeBytes(pngBytes)
                         val servedUri = YasUdfpsIconProvider.iconUri()
                         YasThemeJson.mutateSection(resolver, "udfps") {
                             it.put("icon", "custom_image")
@@ -747,6 +753,25 @@ fun SystemSoundsControlsPanel(
     val rawTheme = prefs[Prefs.theme]
     val sounds = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "sounds") }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var sysLockSoundEnabled by remember(rawTheme) {
+        mutableStateOf(
+            runCatching {
+                Settings.System.getInt(resolver, Settings.System.LOCKSCREEN_SOUNDS_ENABLED, 1) != 0
+            }.getOrDefault(true)
+        )
+    }
+    var sysChargeSoundEnabled by remember(rawTheme) {
+        mutableStateOf(
+            runCatching {
+                Settings.Secure.getInt(resolver, Settings.Secure.CHARGING_SOUNDS_ENABLED, 1) != 0
+            }.getOrDefault(true)
+        )
+    }
+    val activePreset = sounds.optString("preset", "aosp")
+    val customWakePath = sounds.optString("customWakePath", "")
+    val wakeEnabled = sounds.optBoolean("wakeEnabled", false)
+    val sleepEnabled = sounds.optBoolean("sleepEnabled", true) && sysLockSoundEnabled
+    val chargingEnabled = sounds.optBoolean("chargingEnabled", true) && sysChargeSoundEnabled
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     val soundPicker =
@@ -762,14 +787,15 @@ fun SystemSoundsControlsPanel(
                             val ms = YasThemeCoreJni.nativeValidateAudio(bytes)
                             if (ms < 0) return@withContext "Rejected (must be WAV/Ogg <= 512KB & <= 3.0s)"
                         }
-                        val dir = File(context.filesDir, "sounds").apply { mkdirs() }
-                        val out = File(dir, "custom_wake.ogg")
-                        out.writeBytes(bytes)
+                        val servedUri =
+                            YasStudioMediaProvider.saveSound(context, bytes, "custom_wake.ogg")
+                                ?: return@withContext "Failed to store sound clip"
                         YasThemeJson.mutateSection(resolver, "sounds") {
                             it.put("preset", "custom")
-                            it.put("customWakePath", out.absolutePath)
+                            it.put("wakeEnabled", true)
+                            it.put("customWakePath", servedUri)
                         }
-                        "Applied sound clip (${bytes.size / 1024} KB)"
+                        "Applied custom wake sound (${bytes.size / 1024} KB)"
                     }
             }
         }
@@ -789,16 +815,25 @@ fun SystemSoundsControlsPanel(
             ChipRow(
                 options =
                     listOf("aosp" to "Stock", "hyperos" to "Glass", "coloros" to "Nature", "ios" to "Chime", "retro" to "Retro", "custom" to "Custom"),
-                selected = sounds.optString("preset", "aosp"),
+                selected = activePreset,
                 onSelect = { preset ->
                     tick()
-                    YasThemeJson.mutateSection(resolver, "sounds") { it.put("preset", preset) }
+                    YasThemeJson.mutateSection(resolver, "sounds") {
+                        it.put("preset", preset)
+                        if (preset == "aosp") {
+                            it.put("wakeEnabled", false)
+                            it.put("customWakePath", "")
+                        }
+                    }
+                    if (preset == "aosp" && customWakePath.isNotBlank()) {
+                        YasStudioMediaProvider.deleteSoundFile(context, "custom_wake.ogg")
+                    }
                 },
             )
             StudioSwitchRow(
                 title = "Wake Sound",
                 subtitle = "Tone when waking display",
-                checked = sounds.optBoolean("wakeEnabled", false),
+                checked = wakeEnabled,
                 onCheckedChange = { v ->
                     tick()
                     YasThemeJson.mutateSection(resolver, "sounds") { it.put("wakeEnabled", v) }
@@ -806,19 +841,35 @@ fun SystemSoundsControlsPanel(
             )
             StudioSwitchRow(
                 title = "Sleep / Lock Sound",
-                subtitle = "Sound on screen off / lock",
-                checked = sounds.optBoolean("sleepEnabled", true),
+                subtitle = if (sleepEnabled) "Sound on screen off / lock" else "Silences both custom & stock lock sounds",
+                checked = sleepEnabled,
                 onCheckedChange = { v ->
                     tick()
+                    sysLockSoundEnabled = v
+                    runCatching {
+                        Settings.System.putInt(
+                            resolver,
+                            Settings.System.LOCKSCREEN_SOUNDS_ENABLED,
+                            if (v) 1 else 0,
+                        )
+                    }
                     YasThemeJson.mutateSection(resolver, "sounds") { it.put("sleepEnabled", v) }
                 },
             )
             StudioSwitchRow(
                 title = "Charging Plug Sound",
-                subtitle = "Chime on charger connect",
-                checked = sounds.optBoolean("chargingEnabled", true),
+                subtitle = if (chargingEnabled) "Chime on charger connect" else "Silences both custom & stock charging sounds",
+                checked = chargingEnabled,
                 onCheckedChange = { v ->
                     tick()
+                    sysChargeSoundEnabled = v
+                    runCatching {
+                        Settings.Secure.putInt(
+                            resolver,
+                            Settings.Secure.CHARGING_SOUNDS_ENABLED,
+                            if (v) 1 else 0,
+                        )
+                    }
                     YasThemeJson.mutateSection(resolver, "sounds") { it.put("chargingEnabled", v) }
                 },
             )
@@ -829,6 +880,25 @@ fun SystemSoundsControlsPanel(
                 Icon(Icons.Rounded.AudioFile, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Import Sound (.ogg / .wav)")
+            }
+            if (activePreset != "aosp" || customWakePath.isNotBlank() || wakeEnabled) {
+                TextButton(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        YasStudioMediaProvider.deleteSoundFile(context, "custom_wake.ogg")
+                        YasThemeJson.mutateSection(resolver, "sounds") {
+                            it.put("preset", "aosp")
+                            it.put("wakeEnabled", false)
+                            it.put("customWakePath", "")
+                        }
+                        feedback = "Reset system sounds to Stock"
+                    },
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset to Stock")
+                }
             }
         }
     }

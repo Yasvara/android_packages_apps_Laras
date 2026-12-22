@@ -33,6 +33,13 @@ enum class PlayIntegrityErrorKind {
     OTHER,
 }
 
+enum class PlayProtectCert {
+    CERTIFIED,
+    UNCERTIFIED,
+    UNAVAILABLE,
+    UNKNOWN,
+}
+
 sealed interface PlayStoreVerdict {
     data class Success(
         val labels: List<String>,
@@ -43,6 +50,8 @@ sealed interface PlayStoreVerdict {
         val model: String,
         val testId: String,
         val checkedAt: Long,
+        val playProtectCert: PlayProtectCert = PlayProtectCert.UNKNOWN,
+        val playProtectCertHealed: Boolean = false,
     ) : PlayStoreVerdict {
         val meetsBasic: Boolean get() = LABEL_BASIC in labels
         val meetsDevice: Boolean get() = LABEL_DEVICE in labels
@@ -64,6 +73,11 @@ sealed interface PlayStoreVerdict {
             appendLine("Device: $device")
             appendLine("Model: $model")
             append("TestId: $testId")
+            if (playProtectCert != PlayProtectCert.UNKNOWN) {
+                appendLine()
+                append("Play Protect certification: ${playProtectCert.name}")
+                if (playProtectCertHealed) append(" (auto-healed)")
+            }
         }
     }
 
@@ -192,6 +206,17 @@ class PlayIntegrityClient(private val context: Context) {
             val labels = data.getStringArrayList(YasvaraPlayIntegrityBridge.EXTRA_LABELS).orEmpty()
             val labelsRaw = data.getString(YasvaraPlayIntegrityBridge.EXTRA_LABELS_RAW)
                 ?: labels.toString()
+            val rawCert = data.getString(YasvaraPlayIntegrityBridge.EXTRA_PLAY_PROTECT_CERT).orEmpty()
+            val cert = when (rawCert) {
+                YasvaraPlayIntegrityBridge.CERT_CERTIFIED -> PlayProtectCert.CERTIFIED
+                YasvaraPlayIntegrityBridge.CERT_UNCERTIFIED -> PlayProtectCert.UNCERTIFIED
+                YasvaraPlayIntegrityBridge.CERT_UNAVAILABLE -> PlayProtectCert.UNAVAILABLE
+                else -> PlayProtectCert.UNKNOWN
+            }
+            val certHealed = data.getBoolean(
+                YasvaraPlayIntegrityBridge.EXTRA_PLAY_PROTECT_CERT_HEALED,
+                false,
+            )
             return PlayStoreVerdict.Success(
                 labels = labels,
                 labelsRaw = labelsRaw,
@@ -204,6 +229,8 @@ class PlayIntegrityClient(private val context: Context) {
                     YasvaraPlayIntegrityBridge.EXTRA_CHECKED_AT,
                     System.currentTimeMillis(),
                 ),
+                playProtectCert = cert,
+                playProtectCertHealed = certHealed,
             )
         }
         val rawKind = data.getString(YasvaraPlayIntegrityBridge.EXTRA_ERROR_KIND).orEmpty()

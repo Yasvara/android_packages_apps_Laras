@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SignalCellular4Bar
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
@@ -682,6 +683,7 @@ private val ALL_STATUS_SLOTS =
         SlotSpec("location", "GPS", Icons.Rounded.LocationOn),
         SlotSpec("cast", "Cast", Icons.Rounded.Cast),
         SlotSpec("headset", "Audio", Icons.Rounded.Headset),
+        SlotSpec("rotate", "Auto-rotate", Icons.Rounded.ScreenRotation),
         SlotSpec("data_saver", "Saver", Icons.Rounded.DataSaverOn),
         SlotSpec("airplane", "Flight", Icons.Rounded.AirplanemodeActive),
         SlotSpec("managed_profile", "Work", Icons.Rounded.Work),
@@ -693,7 +695,7 @@ private val ALL_STATUS_SLOTS =
  * Unified, zero-redundancy visual Status Bar & QS Picker:
  * - Icon Pack Row with live vector / SystemUI GPU tiles + automatic `Custom` pack highlight
  * - Expandable `Advanced · Per Icon` visual picker (`Signal`, `Wi-Fi`, `HD/VoLTE`, `Battery`, `Slots`)
- * - Complete 22-slot Status Bar visibility matrix
+ * - Complete 23-slot Status Bar visibility matrix
  * - Visual QS Skin, Kaca Glass, Power Menu & Volume Panel tiles
  */
 @OptIn(ExperimentalLayoutApi::class)

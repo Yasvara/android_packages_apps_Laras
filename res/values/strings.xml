@@ -156,6 +156,8 @@
     <string name="pref_always_on_summary">Uses more battery</string>
     <string name="pref_scramble_pin">Scramble PIN layout</string>
     <string name="pref_scramble_pin_summary">Shuffle the keypad each time</string>
+    <string name="pref_strongbox">Hardware StrongBox (SN220T)</string>
+    <string name="pref_strongbox_summary">Opt-in NXP eSE KeyMint 3.0 backup. Off by default (0 KB overhead; TEE Keymaster &amp; RKP stay active). Keeps Secure Element awake when on. Requires restart.</string>
 
     <!-- Options -->
     <string name="option_left">Left</string>
@@ -228,6 +230,11 @@
     <string name="play_field_fingerprint">Build fingerprint</string>
     <string name="play_field_device">Brand · Device · Model</string>
     <string name="play_field_test_id">TestId</string>
+    <string name="play_field_protect_cert">Play Protect certification</string>
+    <string name="play_protect_cert_certified">Play Protect: Device is certified</string>
+    <string name="play_protect_cert_healed">Play Protect: Device is certified (auto-healed)</string>
+    <string name="play_protect_cert_uncertified">Play Protect: Device is not certified</string>
+    <string name="play_protect_cert_unavailable">Play Protect: Certification unavailable</string>
     <string name="play_err_missing">Google Play Store is not installed</string>
     <string name="play_err_no_account">Sign in to a Google account in Play Store</string>
     <string name="play_err_auth">Couldn\u2019t authenticate with Google Play</string>
@@ -896,8 +903,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="visibility_suggestion_apply">Apply</string>
     <string name="visibility_unavailable">The visibility service is not running</string>
     <string name="visibility_search">Search apps</string>
-    <string name="pref_camera_provider_sleep">Sleep the camera when idle</string>
-    <string name="pref_camera_provider_sleep_summary">Stops the camera service 15 seconds after the camera and flashlight are unused, freeing about 170 MB. The next open waits a few seconds.</string>
+    <string name="pref_nfc_sleep">Sleep NFC when turned off</string>
+    <string name="pref_nfc_sleep_summary">Stops NFC and Secure Element services and HALs while NFC is off (~54 MB RAM saved). Tapping the NFC tile, Settings, or Tempel wakes it automatically.</string>
     <string name="lelap_apps_title">Sleeping &amp; autostart</string>
     <string name="lelap_apps_entry_summary">Control app sleep, boot autostart, cross-app wakes and push</string>
     <string name="lelap_app_normal">Runs normally</string>
@@ -990,6 +997,8 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="lelap_cut_clearcut_summary">Stops the Clearcut and Westworld uploaders and usage reporting in Play services</string>
     <string name="lelap_cut_ads">Ads and app measurement</string>
     <string name="lelap_cut_ads_summary">Stops Play services\' ad negotiation and app measurement tasks</string>
+    <string name="lelap_cut_ad_privacy">Ad Privacy &amp; Privacy Sandbox</string>
+    <string name="lelap_cut_ad_privacy_summary">Disables Android AdServices, On-Device Personalization, Federated Compute, and Advertising ID tracking</string>
     <string name="lelap_cut_collection">Location signal collection</string>
     <string name="lelap_cut_collection_summary">Stops Play services reading the motion sensors to improve Google\'s location database</string>
     <string name="lelap_cut_partner">Partner setup reporting</string>

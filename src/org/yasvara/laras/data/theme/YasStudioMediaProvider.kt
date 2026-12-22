@@ -62,7 +62,12 @@ class YasStudioMediaProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String {
         val last = uri.lastPathSegment.orEmpty().lowercase()
-        return if (last.endsWith(".png")) "image/png" else "image/jpeg"
+        return when {
+            last.endsWith(".png") -> "image/png"
+            last.endsWith(".ogg") -> "audio/ogg"
+            last.endsWith(".wav") -> "audio/wav"
+            else -> "image/jpeg"
+        }
     }
 
     override fun query(
@@ -86,7 +91,7 @@ class YasStudioMediaProvider : ContentProvider() {
 
     companion object {
         const val AUTHORITY = "org.yasvara.laras.media"
-        private val ALLOWED_FOLDERS = setOf("aod", "stickers")
+        private val ALLOWED_FOLDERS = setOf("aod", "stickers", "sounds")
         private val SAFE_FILENAME = Regex("^[a-zA-Z0-9._-]{1,80}$")
 
         fun aodWallpaperUri(fileName: String = "aod_wallpaper.jpg", version: Long = System.currentTimeMillis()): String =
@@ -94,6 +99,28 @@ class YasStudioMediaProvider : ContentProvider() {
 
         fun stickerUri(id: String, version: Long = System.currentTimeMillis()): String =
             "content://$AUTHORITY/stickers/$id.png?v=$version"
+
+        fun soundUri(fileName: String = "custom_wake.ogg", version: Long = System.currentTimeMillis()): String =
+            "content://$AUTHORITY/sounds/$fileName?v=$version"
+
+        /**
+         * Stores validated custom wake/lock audio bytes in device-encrypted storage and returns
+         * a SystemUI-readable `content://org.yasvara.laras.media/sounds/...` URI.
+         */
+        fun saveSound(context: Context, bytes: ByteArray, fileName: String = "custom_wake.ogg"): String? {
+            if (!SAFE_FILENAME.matches(fileName)) return null
+            return runCatching {
+                val dir = File(storageRoot(context), "sounds").apply { mkdirs() }
+                File(dir, fileName).writeBytes(bytes)
+                soundUri(fileName, System.currentTimeMillis())
+            }.getOrNull()
+        }
+
+        fun deleteSoundFile(context: Context, fileName: String = "custom_wake.ogg") {
+            if (!SAFE_FILENAME.matches(fileName)) return
+            runCatching { File(File(storageRoot(context), "sounds"), fileName).delete() }
+            runCatching { File(File(context.filesDir, "sounds"), fileName).delete() }
+        }
 
         private fun storageRoot(context: Context): File =
             context.createDeviceProtectedStorageContext().filesDir

@@ -127,6 +127,92 @@ enum class SliderPosition(override val value: Int, override val label: Int) : Ch
     BOTTOM(1, R.string.option_bottom),
 }
 
+/** DisplayFeature Expert Mode gamut (case 26, cookie 0). */
+enum class ExpertGamut(override val value: Int, override val label: Int) : ChoiceOption {
+    NATIVE(0, R.string.df_gamut_native),
+    ORIGINAL(1, R.string.df_gamut_original),
+    P3(2, R.string.df_gamut_p3),
+    SRGB(3, R.string.df_gamut_srgb),
+}
+
+/** HBM Overdrive auto-timeout in minutes (`hbm_timeout_minutes`). */
+enum class HbmTimeout(override val value: Int, override val label: Int) : ChoiceOption {
+    OFF(0, R.string.df_hbm_timeout_off),
+    FIVE(5, R.string.df_hbm_timeout_5m),
+    TEN(10, R.string.df_hbm_timeout_10m),
+    FIFTEEN(15, R.string.df_hbm_timeout_15m),
+}
+
+/** DisplayFeature Paper / Rhythmic EyeCare mode (`df_eyecare_mode`). */
+enum class EyeCareMode(override val value: Int, override val label: Int) : ChoiceOption {
+    OFF(0, R.string.df_eyecare_off),
+    CLASSIC(1, R.string.df_eyecare_classic),
+    PAPER(2, R.string.df_eyecare_paper),
+    RHYTHMIC(3, R.string.df_eyecare_rhythmic),
+}
+
+/** Pluggable Quick Settings / Control Center skin ids stored under `yasvara_theme.qs.style`. */
+enum class QsStyle(val id: String, override val label: Int) : ChoiceOption {
+    AOSP("aosp", R.string.option_default),
+    COLOROS("coloros", R.string.icons_coloros16),
+    HYPEROS4("hyperos4", R.string.icons_hyperos4);
+
+    override val value: Int get() = ordinal
+
+    companion object {
+        fun fromId(raw: String?): QsStyle =
+            when (raw?.trim()?.lowercase()) {
+                "coloros", "cos" -> COLOROS
+                "hyperos4", "hyperos" -> HYPEROS4
+                else -> AOSP
+            }
+    }
+}
+
+/**
+ * Canonical `yasvara_theme.qs` keys and default values aligned 1:1 with SystemUI's
+ * `YasQsConfig` (`YasThemeRepository.kt`) to prevent any default drift between Laras and SystemUI.
+ */
+object QsDefaults {
+    const val SECTION = "qs"
+
+    const val KEY_STYLE = "style"
+    const val KEY_SPLIT_MODE = "splitMode"
+    const val KEY_SPLIT_SWIPE = "splitSwipe"
+    const val KEY_SPLIT_RATIO = "splitRatio"
+    const val KEY_SWAP_SPLIT_SIDES = "swapSplitSides"
+    const val KEY_TILE_SHAPE = "tileShape"
+    const val KEY_BRIGHTNESS_POSITION = "brightnessPosition"
+    const val KEY_MEDIA_PLAYER = "mediaPlayer"
+    const val KEY_SHOW_LABELS = "showLabels"
+    const val KEY_WORDLESS_TILES = "wordlessTiles"
+    const val KEY_COLOR_MODE = "colorMode"
+    const val KEY_CARDS = "cards"
+    const val KEY_SHOW_DEVICE_ROW = "showDeviceRow"
+    const val KEY_LOCKSCREEN_EXPAND = "lockscreenExpand"
+    const val KEY_COLUMNS_PORTRAIT = "columnsPortrait"
+    const val KEY_LAYOUTS = "layouts"
+
+    const val STYLE = "aosp"
+    const val SPLIT_MODE = "auto"
+    const val SPLIT_SWIPE = true
+    const val SPLIT_RATIO = 0.5f
+    const val SWAP_SPLIT_SIDES = false
+    const val TILE_SHAPE = "stock"
+    const val BRIGHTNESS_POSITION = "top"
+    const val MEDIA_PLAYER = "stock"
+    const val SHOW_LABELS = true
+    const val WORDLESS_TILES = true
+    const val COLOR_MODE = "hyperos4_semantic"
+    val CARDS: List<String> = listOf("wifi", "cell")
+    const val SHOW_DEVICE_ROW = false
+    const val LOCKSCREEN_EXPAND = true
+    const val COLUMNS_PORTRAIT = 4
+    val COLUMNS_PORTRAIT_RANGE: IntRange = 3..5
+
+    val STYLE_IDS: List<String> = listOf(QsStyle.AOSP.id, QsStyle.COLOROS.id, QsStyle.HYPEROS4.id)
+}
+
 /** How strongly Wi-Fi network selection favours 5/6 GHz, read by the Wi-Fi service. */
 enum class WifiBandPref(override val value: Int, override val label: Int) : ChoiceOption {
     STOCK(0, R.string.wifi_band_stock),
@@ -276,8 +362,39 @@ object Prefs {
     val suAllowReplaceSystem = SwitchPref(Namespace.SECURE, "yasvara_su_allow_replace_system", false)
     val suNoStorageRestrict = SwitchPref(Namespace.SECURE, "yasvara_su_no_storage_restrict", false)
     val suAllowTestOnly = SwitchPref(Namespace.SECURE, "yasvara_su_allow_test_only", false)
-    /** Stops the vendor camera provider after the camera and flashlight have been idle. */
-    val cameraProviderSleep = SwitchPref(Namespace.GLOBAL, "yasvara_camera_provider_sleep", false)
+    /** Stops NFC/SE services & HALs when NFC is OFF (~54 MB PSS); wakes on QS/Settings/Tempel tap. */
+    val nfcSleep = SwitchPref(Namespace.GLOBAL, "yasvara_nfc_sleep", true)
+    /** Opt-in NXP SN220T hardware StrongBox backup (default OFF = 0 KB overhead; reboot required). */
+    val strongBox = SwitchPref(Namespace.GLOBAL, "yasvara_strongbox_enabled", false)
+
+    // DisplayFeature hardware controls (observed by DeviceDisplayTouchBridge & ThermalPolicyBridge).
+    val dfExpertEnabled = SwitchPref(Namespace.SYSTEM, "df_expert_enabled", false)
+    val dfExpertGamut = ChoicePref(
+        Namespace.SYSTEM, "df_expert_gamut", ExpertGamut.entries, ExpertGamut.NATIVE,
+    )
+    val dfExpertR = IntSliderPref(Namespace.SYSTEM, "df_expert_r", 255, 50..255)
+    val dfExpertG = IntSliderPref(Namespace.SYSTEM, "df_expert_g", 255, 50..255)
+    val dfExpertB = IntSliderPref(Namespace.SYSTEM, "df_expert_b", 255, 50..255)
+    val dfExpertGamma = IntSliderPref(Namespace.SYSTEM, "df_expert_gamma", 220, 170..270)
+    val dfExpertHue = IntSliderPref(Namespace.SYSTEM, "df_expert_hue", 0, -180..180)
+    val dfExpertSaturation = IntSliderPref(Namespace.SYSTEM, "df_expert_saturation", 0, -50..50)
+    val dfExpertValue = IntSliderPref(Namespace.SYSTEM, "df_expert_value", 0, -255..255)
+    val dfExpertContrast = IntSliderPref(Namespace.SYSTEM, "df_expert_contrast", 0, -100..100)
+
+    val dfHbmEnabled = SwitchPref(Namespace.SYSTEM, "hbm_force_enabled", false)
+    val dfHbmTimeout = ChoicePref(
+        Namespace.SYSTEM, "hbm_timeout_minutes", HbmTimeout.entries, HbmTimeout.FIVE,
+    )
+
+    val dfEyeCareMode = ChoicePref(
+        Namespace.SYSTEM, "df_eyecare_mode", EyeCareMode.entries, EyeCareMode.OFF,
+    )
+    val dfEyeCareStrength = IntSliderPref(Namespace.SYSTEM, "df_eyecare_strength", 91, 50..255)
+
+    val dfDarkMode = SwitchPref(Namespace.SYSTEM, "df_dark_mode", false)
+    val dfDynElvss = SwitchPref(Namespace.SYSTEM, "df_dyn_elvss", false)
+    val dfVidle = SwitchPref(Namespace.SYSTEM, "df_vidle", false)
+    val dfPuMode = SwitchPref(Namespace.SYSTEM, "df_pu_mode", false)
 }
 
 /** Whether the device storage is encrypted (`ro.crypto.state`), fixed for a boot. */
@@ -451,8 +568,37 @@ enum class SystemGroup(
     UPDATES(R.string.pasang_title, R.string.pasang_entry_summary, section = true),
     /** Colours (and later themes) have screens of their own; see GroupScreen. */
     STYLE(R.string.group_style, R.string.group_style_summary, section = true),
-    /** Pijar brightness tuning; see GroupScreen. */
-    DISPLAY(R.string.group_display, R.string.group_display_summary, section = true),
+    /** Pijar brightness tuning & DisplayFeature hardware controls; see GroupScreen. */
+    DISPLAY(
+        R.string.group_display, R.string.group_display_summary,
+        listOf(
+            Entry(Prefs.dfExpertEnabled, R.string.df_expert_enabled, R.string.df_expert_enabled_summary),
+            Entry(Prefs.dfExpertGamut, R.string.df_expert_gamut, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfExpertR, R.string.df_expert_r, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfExpertG, R.string.df_expert_g, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfExpertB, R.string.df_expert_b, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(
+                Prefs.dfExpertGamma, R.string.df_expert_gamma, R.string.df_expert_gamma_summary,
+                applies = { it[Prefs.dfExpertEnabled] },
+            ),
+            Entry(Prefs.dfExpertHue, R.string.df_expert_hue, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfExpertSaturation, R.string.df_expert_saturation, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfExpertValue, R.string.df_expert_value, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfExpertContrast, R.string.df_expert_contrast, applies = { it[Prefs.dfExpertEnabled] }),
+            Entry(Prefs.dfHbmEnabled, R.string.df_hbm_enabled, R.string.df_hbm_enabled_summary),
+            Entry(Prefs.dfHbmTimeout, R.string.df_hbm_timeout, applies = { it[Prefs.dfHbmEnabled] }),
+            Entry(Prefs.dfEyeCareMode, R.string.df_eyecare_mode, R.string.df_eyecare_mode_summary),
+            Entry(
+                Prefs.dfEyeCareStrength, R.string.df_eyecare_strength, R.string.df_eyecare_strength_summary,
+                applies = { it[Prefs.dfEyeCareMode] != EyeCareMode.OFF },
+            ),
+            Entry(Prefs.dfDarkMode, R.string.df_dark_mode, R.string.df_dark_mode_summary),
+            Entry(Prefs.dfDynElvss, R.string.df_dyn_elvss, R.string.df_dyn_elvss_summary),
+            Entry(Prefs.dfVidle, R.string.df_vidle, R.string.df_vidle_summary),
+            Entry(Prefs.dfPuMode, R.string.df_pu_mode, R.string.df_pu_mode_summary),
+        ),
+        section = true,
+    ),
     SOUND(
         R.string.group_sound, R.string.group_sound_summary,
         listOf(Entry(Prefs.volumePanelLeft, R.string.pref_volume_left)),
@@ -466,9 +612,9 @@ enum class SystemGroup(
         R.string.group_power, R.string.group_power_summary,
         listOf(
             Entry(
-                Prefs.cameraProviderSleep,
-                R.string.pref_camera_provider_sleep,
-                R.string.pref_camera_provider_sleep_summary,
+                Prefs.nfcSleep,
+                R.string.pref_nfc_sleep,
+                R.string.pref_nfc_sleep_summary,
             ),
         ),
         section = true,
@@ -514,7 +660,10 @@ enum class SystemGroup(
     ),
     PRIVACY(
         R.string.group_privacy, R.string.group_privacy_summary,
-        listOf(Entry(Prefs.scramblePin, R.string.pref_scramble_pin, R.string.pref_scramble_pin_summary)),
+        listOf(
+            Entry(Prefs.scramblePin, R.string.pref_scramble_pin, R.string.pref_scramble_pin_summary),
+            Entry(Prefs.strongBox, R.string.pref_strongbox, R.string.pref_strongbox_summary),
+        ),
     ),
     SUPERUSER(
         R.string.group_superuser, R.string.group_superuser_summary,

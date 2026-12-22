@@ -64,6 +64,7 @@ import org.yasvara.laras.ui.root.AkarScreen
 import org.yasvara.laras.ui.root.AkarSettingsScreen
 import org.yasvara.laras.ui.samar.SamarScreen
 import org.yasvara.laras.ui.tempel.TempelScreen
+import org.yasvara.laras.ui.unduh.UnduhScreen
 import org.yasvara.laras.ui.saring.SaringScreen
 import org.yasvara.laras.ui.saring.SaringTab
 import org.yasvara.laras.ui.screens.ChangedScreen
@@ -113,6 +114,7 @@ sealed interface Route {
     data class Resik(val focus: String? = null) : Route { override val id = "resik:${focus.orEmpty()}" }
     data object Samar : Route { override val id = "samar" }
     data object Tempel : Route { override val id = "tempel" }
+    data class Unduh(val pendingUri: String? = null) : Route { override val id = "unduh:${pendingUri.orEmpty()}" }
 
     companion object {
         fun parse(id: String): Route = id.substringAfter(':').let { arg ->
@@ -142,6 +144,7 @@ sealed interface Route {
                 "resik" -> Resik(arg.takeIf { it.isNotEmpty() && it != id })
                 "samar" -> Samar
                 "tempel" -> Tempel
+                "unduh" -> Unduh(arg.takeIf { it.isNotEmpty() && it != id })
                 "updates" -> AppUpdates(arg.takeIf { it.isNotEmpty() && it != id })
                 "akar" -> Akar(arg.takeIf { it.isNotEmpty() && it != id })
                 "akar_app" -> AkarApp(arg)
@@ -299,6 +302,7 @@ fun LarasApp(
                     entry<Route.Resik> { route -> ResikScreen(onBack = back, focus = route.focus, onOpenPadat = { open(Route.Padat()) }) }
                     entry<Route.Samar> { SamarScreen(onBack = back) }
                     entry<Route.Tempel> { TempelScreen(onBack = back) }
+                    entry<Route.Unduh> { route -> UnduhScreen(onBack = back, pendingUri = route.pendingUri) }
                     entry<Route.Changed> {
                         ChangedScreen(prefs, viewModel, onResetAll = viewModel::resetAll, onBack = back)
                     }

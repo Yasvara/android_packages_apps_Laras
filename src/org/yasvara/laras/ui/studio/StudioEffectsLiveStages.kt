@@ -192,16 +192,18 @@ fun SystemEffectsLiveCanvas(
     val screenOnStyle = transitions.optString("screenOn", "aosp")
     val edgeLighting = transitions.optBoolean("edgeLighting", false)
     val udfpsIcon = normalizeUdfpsIcon(udfps.optString("icon", "aosp"))
-    val udfpsAnim = udfps.optString("animation", "pulse_ring")
+    val udfpsAnim = udfps.optString("animation", "none")
     val customUdfpsUri = udfps.optString("customUri", "")
-    val chargerStyle = charger.optString("style", "ring_watt")
+    val chargerStyle = charger.optString("style", "aosp")
     val lockChargeStyle = charger.optString("lockStyle", "none")
 
     var customUdfpsBmp by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(customUdfpsUri) {
         customUdfpsBmp =
             withContext(Dispatchers.IO) {
-                val f = File(File(context.filesDir, "udfps"), "custom_icon.png")
+                val deFile = File(File(context.createDeviceProtectedStorageContext().filesDir, "udfps"), "custom_icon.png")
+                val ceFile = File(File(context.filesDir, "udfps"), "custom_icon.png")
+                val f = if (deFile.exists()) deFile else ceFile
                 if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
             }
     }

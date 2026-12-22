@@ -197,6 +197,11 @@
                 <action android:name="org.yasvara.laras.action.RESIK" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Unduh: Native Rust Download & BitTorrent Manager (`unduhd`). -->
+            <intent-filter>
+                <action android:name="org.yasvara.laras.action.UNDUH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Settings homepage entry, placed first in the personalisation group. -->
             <intent-filter>
                 <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
@@ -498,11 +503,76 @@
             android:name=".depth.DepthBuildService"
             android:exported="false"
             android:foregroundServiceType="mediaProcessing" />
+        <!-- Standalone entry point for Unduh launcher icon, magnet:, .torrent, and shared URLs. -->
+        <activity
+            android:name=".UnduhActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|assetsPaths"
+            android:exported="true"
+            android:icon="@mipmap/ic_unduh_launcher"
+            android:label="@string/unduh_title"
+            android:launchMode="singleTop"
+            android:taskAffinity="org.yasvara.laras.unduh"
+            android:theme="@style/Theme.Laras">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.torrent" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".UnduhLauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_unduh_launcher"
+            android:label="@string/unduh_title"
+            android:targetActivity=".UnduhActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Ephemeral foreground notification service mirroring live Pasang CoW OTA progress & ETA. -->
         <service
             android:name=".data.pasang.PasangInstallService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Ephemeral foreground notification service mirroring live unduhd download progress. -->
+        <service
+            android:name=".data.unduh.UnduhNotificationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- Receives browser hook wakeups from YasvaraUnduhHook to start progress notifications. -->
+        <receiver
+            android:name=".data.unduh.UnduhActionReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.yasvara.laras.action.UNDUH_NOTIFY_START" />
+            </intent-filter>
+        </receiver>
         <!-- SystemUI asks for a picture's depth: only it holds STATUS_BAR_SERVICE. -->
         <receiver
             android:name=".depth.DepthBuildService$BuildRequestReceiver"

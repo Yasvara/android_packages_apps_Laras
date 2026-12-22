@@ -37,6 +37,52 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 
 /**
+ * 1:1 Control Center layout geometry constants mirrored from SystemUI's `ColorOsQsRenderer`
+ * and `HyperOs4QsRenderer` for preview sizing and aspect coordination.
+ */
+object QsPreviewGeometry {
+    /** ColorOS 16: 2-zone 4x4 paged grid + 2x1 hero + 2x2 media + 2 vertical sliders + 3-stage ringer. */
+    object ColorOs16 {
+        const val SCROLL_MODE = "paged"
+        const val COLUMNS = 4
+        const val PAGE_ROWS = 4
+        const val PAGE_TILE_CAPACITY = COLUMNS * PAGE_ROWS
+        const val HERO_COUNT = 2
+        const val HERO_COL_SPAN = 2
+        const val HERO_ROW_SPAN = 1
+        const val MEDIA_COL_SPAN = 2
+        const val MEDIA_ROW_SPAN = 2
+        const val VERTICAL_SLIDER_COUNT = 2
+        const val SLIDER_COL_SPAN = 1
+        const val SLIDER_ROW_SPAN = 2
+        const val RINGER_STAGES = 3
+        const val RINGER_COL_SPAN = 2
+        const val RINGER_ROW_SPAN = 1
+        const val HERO_CORNER_DP = 32f
+        const val SLIDER_CORNER_DP = 32f
+        const val GRID_GAP_DP = 12f
+    }
+
+    /** HyperOS 4: vertical spring 4-col grid + 2x1 semantic hero + 2x2 media + 2 vertical sliders. */
+    object HyperOs4 {
+        const val SCROLL_MODE = "vertical_spring"
+        const val COLUMNS = 4
+        const val HERO_COUNT = 2
+        const val HERO_COL_SPAN = 2
+        const val HERO_ROW_SPAN = 1
+        const val MEDIA_COL_SPAN = 2
+        const val MEDIA_ROW_SPAN = 2
+        const val VERTICAL_SLIDER_COUNT = 2
+        const val SLIDER_COL_SPAN = 1
+        const val SLIDER_ROW_SPAN = 2
+        const val RINGER_STAGES = 0
+        const val HERO_CORNER_DP = 24f
+        const val SLIDER_CORNER_DP = 28f
+        const val GRID_GAP_DP = 12f
+    }
+}
+
+/**
  * Holds one live SystemUI `QsShadePreviewRenderer` session: embeds the REAL SystemUI QS Engine
  * (`HyperOs4QsRenderer`, `ColorOsQsRenderer`, or AOSP `TileGrid` + `BrightnessSliderContainer`)
  * and REAL live Notification Engine into Laras via `SurfaceControlViewHost`.

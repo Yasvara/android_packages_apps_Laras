@@ -33,6 +33,7 @@ import org.yasvara.laras.ui.components.LarasSpacing
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.connectivity.ConnectivityExperiments
 import org.yasvara.laras.ui.connectivity.ConnectivitySection
+import org.yasvara.laras.ui.display.DisplayFeatureSection
 import org.yasvara.laras.ui.integrity.IntegritySection
 import org.yasvara.laras.ui.keyboard.KeyboardSection
 import org.yasvara.laras.ui.lab.LabSection
@@ -104,6 +105,9 @@ fun GroupScreen(
             SystemGroup.STYLE -> item(key = "style_hub") {
                 StyleHubSection(prefs = prefs, device = device, onOpen = onOpen)
             }
+            SystemGroup.DISPLAY -> item(key = "display_feature") {
+                DisplayFeatureSection(prefs, viewModel)
+            }
             SystemGroup.INTEGRITY -> item(key = "integrity") {
                 IntegritySection(onOpenTargets = { onOpen(Route.TargetApps) })
             }
@@ -121,7 +125,7 @@ fun GroupScreen(
             SystemGroup.SUPERUSER -> item(key = "superuser") { SuperuserSection(prefs, viewModel) }
             else -> Unit
         }
-        if (group != SystemGroup.SUPERUSER && group.entries.isNotEmpty()) {
+        if (group != SystemGroup.SUPERUSER && group != SystemGroup.DISPLAY && group.entries.isNotEmpty()) {
             items(group.entries.size, key = { group.entries[it].pref.toString() }) { i ->
                 EntryRow(group.entries[i], prefs, viewModel, groupedShape(i, group.entries.size))
             }
@@ -139,6 +143,7 @@ private fun navLinksFor(group: SystemGroup): List<NavLink> = when (group) {
     SystemGroup.STYLE -> emptyList()
     SystemGroup.APPS -> listOf(
         NavLink(R.string.updates_title, R.string.updates_entry_summary, Route.AppUpdates()),
+        NavLink(R.string.unduh_title, R.string.unduh_entry_summary, Route.Unduh()),
         NavLink(R.string.resik_title, R.string.resik_entry_summary, Route.Resik()),
     )
     SystemGroup.DISPLAY -> listOf(
@@ -155,6 +160,7 @@ private fun navLinksFor(group: SystemGroup): List<NavLink> = when (group) {
         NavLink(R.string.raba_title, R.string.raba_entry_summary, Route.Haptics),
     )
     SystemGroup.CONNECTIVITY -> listOf(
+        NavLink(R.string.unduh_title, R.string.unduh_entry_summary, Route.Unduh()),
         NavLink(R.string.tempel_title, R.string.tempel_entry_summary, Route.Tempel),
         NavLink(R.string.saring_title, R.string.saring_entry_summary, Route.Saring),
         NavLink(R.string.lelap_cuts_title, R.string.lelap_cuts_entry_summary, Route.LelapCuts),
