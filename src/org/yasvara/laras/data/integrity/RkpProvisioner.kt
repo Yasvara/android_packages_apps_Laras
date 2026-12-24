@@ -6,6 +6,7 @@ package org.yasvara.laras.data.integrity
 
 import android.os.Build
 import android.util.Base64
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -96,7 +97,20 @@ class RkpProvisioner(private val root: RootRepository) {
         val line = result.output.lineSequence()
             .map { it.trim() }
             .lastOrNull { it.startsWith("{") && it.endsWith("}") }
-            ?: throw ProvisionException("ta_transport_error", "KeyMint helper returned no result")
+        if (line == null) {
+            val detail = result.output.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() }
+                ?.take(160)
+            Log.w(
+                "RkpProvisioner",
+                "KeyMint helper returned no JSON (exit=${result.exitCode}): ${detail ?: "<empty>"}",
+            )
+            throw ProvisionException(
+                "ta_transport_error",
+                detail ?: "KeyMint helper returned no result (exit ${result.exitCode})",
+            )
+        }
         val json = try {
             JSONObject(line)
         } catch (e: Exception) {
