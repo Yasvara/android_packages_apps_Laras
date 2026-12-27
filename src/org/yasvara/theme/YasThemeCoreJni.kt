@@ -49,4 +49,24 @@ object YasThemeCoreJni {
     @JvmStatic external fun nativeValidateSvgPath(bytes: ByteArray): Int
 
     @JvmStatic external fun nativeValidateIconPng(bytes: ByteArray): Int
+
+    @JvmStatic
+    external fun nativeSolveIos27WallpaperLuma(
+        rgbaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        rx: Int,
+        ry: Int,
+        rw: Int,
+        rh: Int,
+    ): Long
+
+    @JvmStatic
+    external fun nativeSolveIos27DepthStretch(
+        alphaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        clockTopMilli: Int,
+        threshold: Int,
+    ): Long
 }

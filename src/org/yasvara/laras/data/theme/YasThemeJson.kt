@@ -43,6 +43,7 @@ object YasThemeJson {
         when (style.trim().lowercase()) {
             "cos", "coloros" -> "coloros"
             "hyperos", "hyperos4" -> "hyperos4"
+            "ios", "ios27" -> "ios27"
             "stock", "aosp" -> "aosp"
             else -> style.trim().lowercase()
         }
@@ -173,6 +174,83 @@ object YasThemeJson {
         resolver: ContentResolver,
         block: (JSONObject) -> Unit,
     ): String = mutateRootInternal(resolver, preserveLayouts = true, block = block)
+
+    /**
+     * Atomically applies a complete theme suite (`qs`, `lockscreen`, `powerMenu`, `volumeDialog`,
+     * `blur.surface`, `statusIcons`, and optionally `status_bar_battery_style`) and returns the
+     * previous raw JSON string for instant Undo.
+     */
+    @Synchronized
+    fun applyThemeSuite(
+        resolver: ContentResolver,
+        qsStyle: String,
+        lockscreenStyle: String,
+        powerMenuStyle: String,
+        volumeDialogStyle: String,
+        blurSurfaceId: Int,
+        lockscreenClockGlass: Boolean? = null,
+        lockscreenAdaptiveStretch: Boolean? = null,
+        lockscreenHomeIndicator: Boolean? = null,
+        statusIcons: String? = null,
+        batteryStyle: Int? = null,
+    ): String {
+        val previousRaw = readSecure(resolver, KEY_THEME, fallbackThemeRaw) ?: ""
+        mutateRootInternal(resolver, preserveLayouts = true) { root ->
+            val qs = root.optJSONObject(SECTION_QS) ?: JSONObject()
+            qs.put("style", normalizeQsStyle(qsStyle))
+            root.put(SECTION_QS, qs)
+
+            val lockscreen = root.optJSONObject("lockscreen") ?: JSONObject()
+            lockscreen.put("style", lockscreenStyle)
+            lockscreenClockGlass?.let { lockscreen.put("clockGlass", it) }
+            lockscreenAdaptiveStretch?.let { lockscreen.put("adaptiveStretch", it) }
+            lockscreenHomeIndicator?.let { lockscreen.put("homeIndicator", it) }
+            root.put("lockscreen", lockscreen)
+
+            val power = root.optJSONObject("powerMenu") ?: JSONObject()
+            power.put("style", powerMenuStyle)
+            root.put("powerMenu", power)
+
+            val vol = root.optJSONObject("volumeDialog") ?: JSONObject()
+            vol.put("style", volumeDialogStyle)
+            root.put("volumeDialog", vol)
+
+            val blur = root.optJSONObject("blur") ?: JSONObject()
+            blur.put("surface", blurSurfaceId)
+            root.put("blur", blur)
+
+            statusIcons?.let { root.put("statusIcons", it) }
+        }
+        batteryStyle?.let { writeBatteryStyle(resolver, it) }
+        return previousRaw
+    }
+
+    fun readBatteryStyle(resolver: ContentResolver): Int =
+        runCatching {
+            Settings.System.getInt(
+                resolver,
+                com.android.internal.yasvara.YasvaraSettings.System.STATUS_BAR_BATTERY_STYLE,
+                0,
+            )
+        }.getOrDefault(0)
+
+    fun writeBatteryStyle(resolver: ContentResolver, style: Int): Boolean =
+        runCatching {
+            Settings.System.putInt(
+                resolver,
+                com.android.internal.yasvara.YasvaraSettings.System.STATUS_BAR_BATTERY_STYLE,
+                style,
+            )
+        }.isSuccess
+
+    /** Restores a previously snapshotted raw `yasvara_theme` JSON string atomically. */
+    @Synchronized
+    fun restoreRawTheme(resolver: ContentResolver, raw: String): Boolean {
+        val encoded = if (raw.isBlank()) "{}" else raw
+        val ok = runCatching { Settings.Secure.putString(resolver, KEY_THEME, encoded) }.isSuccess
+        fallbackThemeRaw = if (ok) null else encoded
+        return ok
+    }
 
     @Synchronized
     fun mutateSection(

@@ -437,11 +437,51 @@ class UnduhRepository(private val context: Context) {
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
     }
 
+    private fun extractQueryDispositionFilename(url: String): String? {
+        val query = url.substringAfter('?', "").substringBefore('#')
+        if (query.isEmpty()) return null
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            val key = pair.substring(0, eq)
+            if (!key.equals("rscd", ignoreCase = true) &&
+                !key.equals("response-content-disposition", ignoreCase = true)
+            ) {
+                continue
+            }
+            val rawVal = pair.substring(eq + 1)
+            val decoded = runCatching { URLDecoder.decode(rawVal, "UTF-8") }.getOrDefault(rawVal)
+            var extName: String? = null
+            var plainName: String? = null
+            for (part in decoded.split(';')) {
+                val p = part.trim()
+                val peq = p.indexOf('=')
+                if (peq <= 0) continue
+                val pk = p.substring(0, peq).trim()
+                var pv = p.substring(peq + 1).trim().trim('"')
+                if (pk.equals("filename*", ignoreCase = true)) {
+                    val idx = pv.indexOf("''")
+                    if (idx >= 0) pv = pv.substring(idx + 2)
+                    extName = runCatching { URLDecoder.decode(pv, "UTF-8") }.getOrDefault(pv)
+                } else if (pk.equals("filename", ignoreCase = true)) {
+                    plainName = pv
+                }
+            }
+            val candidate = extName?.takeIf { it.isNotBlank() } ?: plainName?.takeIf { it.isNotBlank() }
+            if (candidate != null) return candidate
+        }
+        return null
+    }
+
     private fun deriveFilename(url: String): String {
-        val pathPart = url.substringBefore('?').substringBefore('#')
-        val raw = pathPart.substringAfterLast('/').trim()
+        val fromQuery = extractQueryDispositionFilename(url)
+        val raw = fromQuery ?: run {
+            val pathPart = url.substringBefore('?').substringBefore('#')
+            pathPart.substringAfterLast('/').trim()
+        }
         val decoded = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
-        val cleaned = decoded.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim()
+        val base = decoded.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = base.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim()
         return if (cleaned.isNotEmpty() && cleaned != "." && cleaned != "..") {
             cleaned
         } else {

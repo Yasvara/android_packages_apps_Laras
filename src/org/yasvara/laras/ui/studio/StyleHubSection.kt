@@ -121,6 +121,9 @@ fun StyleHubSection(
         modifier = modifier.fillMaxWidth().padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // 0. 1-Tap Full OS Theme Pack Switcher (AOSP / iOS 27 / HyperOS 4 / ColorOS + Undo)
+        ThemeSuiteCard(prefs = prefs)
+
         // 1. Full-Width Hero Card: Color & Wallpaper (Real Wallpaper Backdrop + Monet Swatches)
         Surface(
             onClick = { onOpen(Route.Color) },

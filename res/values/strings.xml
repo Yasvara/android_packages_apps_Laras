@@ -459,6 +459,35 @@
     <string name="adv_purge_cache">Purge integrity cache</string>
     <string name="adv_purge_done">DroidGuard &amp; Play Integrity cache reset queued; Play Services restarted.</string>
 
+    <!-- Integrity: Key Attestation & Audit + PIF Export -->
+    <string name="keyattest_title">Key attestation &amp; audit</string>
+    <string name="keyattest_subtitle">TEE, StrongBox, active keybox API &amp; full X.509 chain audit</string>
+    <string name="keyattest_row_summary">Inspect certificate chain, Root of Trust, CRL &amp; active keybox</string>
+    <string name="keyattest_rerun">Re-run attestation</string>
+    <string name="keyattest_mode_tee">TEE</string>
+    <string name="keyattest_mode_strongbox">StrongBox</string>
+    <string name="keyattest_mode_keybox">Keybox</string>
+    <string name="keyattest_mode_import">Import</string>
+    <string name="keyattest_chain_n">Chain #%1$d</string>
+    <string name="keyattest_running">Generating &amp; auditing key attestation…</string>
+    <string name="keyattest_audit_findings">Audit findings (%1$d)</string>
+    <string name="keyattest_engine_api">Active keybox &amp; engine API</string>
+    <string name="keyattest_cert_chain">Certificate chain (%1$d)</string>
+    <string name="keyattest_auth_lists">KeyDescription &amp; AuthorizationLists</string>
+    <string name="keyattest_copy_report">Copy report</string>
+    <string name="keyattest_export_json">Export JSON</string>
+    <string name="keyattest_export_pem">Export PEM</string>
+    <string name="keyattest_import_file">Inspect file</string>
+    <string name="keyattest_copied">Audit report copied to clipboard</string>
+    <string name="pif_export_active">Export active PIF (JSON / prop)</string>
+    <string name="pif_export_title">Export PIF profile</string>
+    <string name="pif_export_copy">Copy</string>
+    <string name="pif_export_save">Save file</string>
+    <string name="pif_export_copied">PIF copied to clipboard</string>
+    <string name="pif_export_saved">Exported successfully</string>
+    <string name="pif_export_save_failed">Could not write export file</string>
+    <string name="pif_export_no_build">No compatible build found for %1$s on this channel</string>
+
     <!-- Integrity: bank login tip -->
     <string name="integrity_bank_body">Add the app in Target apps, update the device profile, make sure your keybox is not revoked, then tap Restart and reopen the app. Run the check to see which level you reach.</string>
 
@@ -1317,6 +1346,16 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="icons_hyperos4">HyperOS 4</string>
     <string name="icons_coloros16">ColorOS 16</string>
     <string name="icons_ios">iOS</string>
+    <string name="icons_ios27">iOS 27</string>
+    <string name="lockscreen_ios27_title">Lock Screen &amp; Bouncer (iOS 27)</string>
+    <string name="lockscreen_ios27_apply_all">Apply Full iOS 27 Suite</string>
+    <string name="lockscreen_ios27_notif_mode">Notification Presentation</string>
+    <string name="lockscreen_ios27_clock_glass">Liquid Glass Clock</string>
+    <string name="lockscreen_ios27_clock_glass_summary">Optical refraction and specular rim on Lock Screen clock</string>
+    <string name="lockscreen_ios27_adaptive_stretch">Adaptive Depth Stretch</string>
+    <string name="lockscreen_ios27_adaptive_stretch_summary">Auto-fit clock height above wallpaper depth subject</string>
+    <string name="lockscreen_ios27_home_indicator">Home Indicator</string>
+    <string name="lockscreen_ios27_home_indicator_summary">Show iOS-style bottom gesture bar on Lock Screen</string>
     <string name="option_battery_hyperos4">HyperOS 4</string>
     <string name="option_battery_coloros16">ColorOS 16</string>
     <string name="option_battery_ios">iOS</string>
@@ -1397,4 +1436,19 @@ Yasvara turns a feature off by itself if it keeps failing, and a safe-mode resta
     <string name="resik_setting_recovery_bin_sub">Stage files in Recovery Bin before permanent deletion (2 GB quota)</string>
     <string name="resik_setting_auto_clean">Auto-Clean (JobScheduler)</string>
     <string name="resik_setting_auto_clean_sub">Clean safe caches and clutter automatically only while idle and charging</string>
+
+    <!-- KeyAttestation Pro & Environment Audit -->
+    <string name="keyattest_opt_id_props">ID Attest</string>
+    <string name="keyattest_opt_challenge">Challenge</string>
+    <string name="keyattest_challenge_hint">Custom UTF-8 challenge (empty = random 32B)</string>
+    <string name="keyattest_rust_valid">Rust keystore2 parser accepted</string>
+    <string name="keyattest_rust_invalid">Rust keystore2 parser rejected (err %1$d)</string>
+    <string name="keyattest_install_keybox">Install</string>
+    <string name="keyattest_env_audit">Environment &amp; Prop Leak Audit</string>
+    <string name="keyattest_copy_env_audit">Copy Prop Audit</string>
+    <string name="pif_export_all">Export All (%1$d) as JSON Bundle</string>
+    <string name="play_raw_verdict">Raw JSON</string>
+    <string name="play_raw_verdict_title">Raw Play Integrity Verdict</string>
+    <string name="targets_reset_risk_cache">Reset risk cache &amp; restart</string>
+    <string name="targets_risk_cache_reset_done">Risk cache reset &amp; restarted %1$s</string>
 </resources>

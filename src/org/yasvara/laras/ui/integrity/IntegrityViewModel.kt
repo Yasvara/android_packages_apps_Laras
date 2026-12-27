@@ -24,7 +24,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.yasvara.laras.R
+import org.yasvara.laras.data.integrity.AttestAlgorithm
+import org.yasvara.laras.data.integrity.AttestationMode
+import org.yasvara.laras.data.integrity.AttestationService
 import org.yasvara.laras.data.integrity.ChainOrigin
+import org.yasvara.laras.data.integrity.GoogleDevice
+import org.yasvara.laras.data.integrity.KeyAttestationInspector
 import org.yasvara.laras.data.integrity.KeyboxPayload
 import org.yasvara.laras.data.integrity.KeyboxProvider
 import org.yasvara.laras.data.integrity.FailureKind
@@ -38,6 +43,7 @@ import org.yasvara.laras.data.integrity.KeyboxRotation
 import org.yasvara.laras.data.integrity.KeyboxRotationJobService
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifHealthCache
+import org.yasvara.laras.data.integrity.PifProfile
 import org.yasvara.laras.data.integrity.PifRepository
 import org.yasvara.laras.data.integrity.PifRotation
 import org.yasvara.laras.data.integrity.PifRotationJobService
@@ -57,11 +63,17 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     private val keybox = KeyboxRepository(app, store)
     private val targets = TargetsRepository(app, store)
     private val checker = IntegrityChecker(app, keybox)
+    private val attestationInspector = KeyAttestationInspector(app, keybox, pif)
     private val healthCache = PifHealthCache(store)
     private var keyboxJob: Job? = null
     private var smartFindJob: Job? = null
+    private var attestationJob: Job? = null
 
-    private val _state = MutableStateFlow(IntegrityUiState())
+    private val _state = MutableStateFlow(
+        IntegrityUiState(
+            attestation = KeyAttestationUi(strongBoxSupported = attestationInspector.strongBoxSupported),
+        ),
+    )
     val state: StateFlow<IntegrityUiState> = _state.asStateFlow()
 
     init {
@@ -86,10 +98,12 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
             val pendingSerial: String? = runCatching {
                 KEYBOX_OPERATION.withLock {
                     val info = keybox.info()
+                    val runtime = AttestationService.status()
                     val revocation = if (info == null) Revocation.Unknown() else keybox.lastRevocation()
                     _state.update {
                         it.copy(
                             loaded = true,
+                            runtimeStatus = runtime,
                             pif = it.pif.copy(
                                 stored = pif.current(),
                                 enabled = store.getBoolean(IntegrityKeys.PIF_ENABLED, false),
@@ -631,6 +645,181 @@ class IntegrityViewModel(private val app: Application) : AndroidViewModel(app) {
     fun restartPlayServices() {
         _state.update { it.copy(check = CheckUi()) }
         viewModelScope.launch(Dispatchers.IO) { PlayServices.restart(app) }
+    }
+
+    // ---- Key Attestation & Audit (VisionR1 + Extended Audit) ---------------------------
+
+    fun runKeyAttestation(
+        mode: AttestationMode = _state.value.attestation.mode,
+        chainIndex: Int = _state.value.attestation.keyboxChainIndex,
+        forceCrl: Boolean = true,
+        algorithm: AttestAlgorithm = _state.value.attestation.algorithm,
+        includeDeviceProps: Boolean = _state.value.attestation.includeDeviceProps,
+        customChallenge: String = _state.value.attestation.customChallenge,
+    ) {
+        attestationJob?.cancel()
+        _state.update {
+            it.copy(
+                attestation = it.attestation.copy(
+                    running = true,
+                    mode = mode,
+                    algorithm = algorithm,
+                    includeDeviceProps = includeDeviceProps,
+                    customChallenge = customChallenge,
+                    keyboxChainIndex = chainIndex,
+                    strongBoxSupported = attestationInspector.strongBoxSupported,
+                ),
+            )
+        }
+        attestationJob = viewModelScope.launch {
+            val result = when (mode) {
+                AttestationMode.LIVE_TEE -> attestationInspector.inspectLive(
+                    strongBox = false,
+                    forceCrl = forceCrl,
+                    algorithm = algorithm,
+                    includeDeviceProps = includeDeviceProps,
+                    customChallenge = customChallenge,
+                )
+                AttestationMode.LIVE_STRONGBOX -> attestationInspector.inspectLive(
+                    strongBox = true,
+                    forceCrl = forceCrl,
+                    algorithm = algorithm,
+                    includeDeviceProps = includeDeviceProps,
+                    customChallenge = customChallenge,
+                )
+                AttestationMode.ACTIVE_KEYBOX -> attestationInspector.inspectActiveKeybox(
+                    chainIndex = chainIndex,
+                    forceCrl = forceCrl,
+                )
+                AttestationMode.IMPORTED -> _state.value.attestation.inspection
+                    ?: attestationInspector.inspectLive(
+                        strongBox = false,
+                        forceCrl = forceCrl,
+                        algorithm = algorithm,
+                        includeDeviceProps = includeDeviceProps,
+                        customChallenge = customChallenge,
+                    )
+            }
+            _state.update {
+                it.copy(
+                    runtimeStatus = result.runtimeStatus ?: it.runtimeStatus,
+                    attestation = it.attestation.copy(
+                        running = false,
+                        mode = result.mode,
+                        inspection = result,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Installs a validated imported keybox XML directly from the KeyAttestation inspector. */
+    fun installInspectedKeybox(rawXml: String, onResult: (Boolean) -> Unit = {}) {
+        keyboxOperation {
+            installKeybox(rawXml, R.string.keybox_imported)
+            val ok = _state.value.keybox.notice?.error != true
+            withContext(Dispatchers.Main) { onResult(ok) }
+            if (ok) {
+                runKeyAttestation(mode = AttestationMode.ACTIVE_KEYBOX, chainIndex = 0, forceCrl = true)
+            }
+        }
+    }
+
+    fun inspectImportedCert(uri: Uri) {
+        attestationJob?.cancel()
+        _state.update {
+            it.copy(attestation = it.attestation.copy(running = true, mode = AttestationMode.IMPORTED))
+        }
+        attestationJob = viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX_IMPORT_BYTES) }
+                }.getOrNull()
+            }
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "imported"
+            val result = if (bytes == null || bytes.isEmpty()) {
+                attestationInspector.inspectImportedBytes(ByteArray(0), name)
+            } else {
+                attestationInspector.inspectImportedBytes(bytes, name, forceCrl = true)
+            }
+            _state.update {
+                it.copy(
+                    attestation = it.attestation.copy(
+                        running = false,
+                        mode = AttestationMode.IMPORTED,
+                        inspection = result,
+                    ),
+                )
+            }
+        }
+    }
+
+    // ---- PIF Profile Export (Active, Library & Pixel Device List) ----------------------
+
+    fun preparePifExport(profile: PifProfile) {
+        _state.update {
+            it.copy(pifExport = PifExportUi(loadingDeviceId = null, readyProfile = profile, notice = null))
+        }
+    }
+
+    fun preparePifExportForGoogleDevice(device: GoogleDevice) {
+        if (_state.value.pifExport.loadingDeviceId != null) return
+        _state.update {
+            it.copy(pifExport = PifExportUi(loadingDeviceId = device.id, readyProfile = null, notice = null))
+        }
+        viewModelScope.launch {
+            try {
+                val channel = _state.value.pif.channel
+                val profiles = withContext(Dispatchers.IO) {
+                    pif.fetchGoogleBuilds(device, channel)
+                }
+                val profile = profiles.firstOrNull()
+                if (profile != null) {
+                    _state.update {
+                        it.copy(pifExport = PifExportUi(loadingDeviceId = null, readyProfile = profile, notice = null))
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            pifExport = PifExportUi(
+                                loadingDeviceId = null,
+                                readyProfile = null,
+                                notice = Notice(app.getString(R.string.pif_export_no_build, device.model), error = true),
+                            ),
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                val failure = (e as? FetchException)?.failure ?: FetchFailure(FailureKind.OTHER, e.message)
+                _state.update {
+                    it.copy(
+                        pifExport = PifExportUi(
+                            loadingDeviceId = null,
+                            readyProfile = null,
+                            notice = Notice(app.describe(failure), error = true),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissPifExport() {
+        _state.update { it.copy(pifExport = PifExportUi()) }
+    }
+
+    fun writeTextToUri(uri: Uri, content: String, onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } != null
+                }.getOrDefault(false)
+            }
+            onComplete(ok)
+        }
     }
 
     private fun write(autoHandledByService: Boolean = false, block: () -> Unit) {

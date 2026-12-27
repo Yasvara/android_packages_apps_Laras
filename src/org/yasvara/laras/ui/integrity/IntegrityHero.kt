@@ -156,6 +156,21 @@ internal fun IntegrityHero(
 
             Text(pathLine(state), style = MaterialTheme.typography.bodySmall)
 
+            state.runtimeStatus?.let { rt ->
+                val engineSummary = buildString {
+                    append(if (rt.keyboxLoaded) "Keybox: loaded" else "Keybox: none")
+                    append(" · BootDigest: ")
+                    append(if (rt.bootDigestReady) rt.bootSource.ifEmpty { "ok" } else "missing")
+                    if (rt.rkpManufacturer.isNotEmpty()) append(" · RKP: ${rt.rkpManufacturer}")
+                    append(" · PurgeGen: ${rt.purgeGen}")
+                }
+                Text(
+                    engineSummary,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             NextStep(state, onFix, onRestart, onRunCheck)
 
             if (report != null) {
@@ -420,15 +435,57 @@ private fun ReportDetails(report: IntegrityReport) {
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    IconButton(
-                        onClick = {
-                            val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("Play Integrity", v.formattedReport()))
-                            Toast.makeText(context, R.string.play_report_copied, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.play_report_copy), Modifier.size(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        var showRaw by rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { showRaw = true }) {
+                            Text(stringResource(R.string.play_raw_verdict), style = MaterialTheme.typography.labelSmall)
+                        }
+                        IconButton(
+                            onClick = {
+                                val cm = context.getSystemService(ClipboardManager::class.java)
+                                cm?.setPrimaryClip(ClipData.newPlainText("Play Integrity", v.formattedReport()))
+                                Toast.makeText(context, R.string.play_report_copied, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, stringResource(R.string.play_report_copy), Modifier.size(18.dp))
+                        }
+                        if (showRaw) {
+                            val rawJson = org.json.JSONObject().apply {
+                                put("tier", v.tier.name)
+                                put("labels", org.json.JSONArray(v.labels))
+                                put("labelsRaw", v.labelsRaw)
+                                put("fingerprint", v.fingerprint)
+                                put("brand", v.brand)
+                                put("device", v.device)
+                                put("model", v.model)
+                                put("testId", v.testId)
+                                put("checkedAt", v.checkedAt)
+                                put("playProtectCert", v.playProtectCert.name)
+                                put("playProtectCertHealed", v.playProtectCertHealed)
+                            }.toString(2)
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { showRaw = false },
+                                title = { Text(stringResource(R.string.play_raw_verdict_title)) },
+                                text = {
+                                    Text(
+                                        rawJson,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        val cm = context.getSystemService(ClipboardManager::class.java)
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Play Integrity JSON", rawJson))
+                                        Toast.makeText(context, R.string.play_report_copied, Toast.LENGTH_SHORT).show()
+                                        showRaw = false
+                                    }) { Text(stringResource(R.string.play_report_copy)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showRaw = false }) { Text(stringResource(R.string.cancel)) }
+                                },
+                            )
+                        }
                     }
                 }
                 ReportField(

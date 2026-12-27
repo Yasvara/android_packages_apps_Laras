@@ -6,12 +6,19 @@
 package org.yasvara.laras.ui.studio
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +48,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -67,6 +75,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,8 +87,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1320,6 +1335,8 @@ fun KacaGlassControlsPanel(
         Triple(KacaPresetParams.ARCH_LIQUID_GLASS_CLEAR, "Clear", Color(0xFFE0F2FE)),
         Triple(KacaPresetParams.ARCH_SATIN_ACRYLIC, "Acrylic", Color(0xFF818CF8)),
         Triple(KacaPresetParams.ARCH_PRISMATIC_CROWN, "Prismatic", Color(0xFFF472B6)),
+        Triple(KacaPresetParams.ARCH_IOS27_GLASS, "iOS 27", Color(0xFF7DD3FC)),
+        Triple(KacaPresetParams.ARCH_IOS27_PASSCODE, "iOS PIN", Color(0xFFCBD5E1)),
         Triple(KacaPresetParams.ARCH_CUSTOM, "Custom", Color(0xFF34D399)),
     )
 
@@ -1463,8 +1480,11 @@ fun QsGlassVisualPickerPanel(
     val view = LocalView.current
     val rawTheme = prefs[Prefs.theme]
     val qs = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "qs") }
+    val lockscreen = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "lockscreen") }
     val power = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "powerMenu") }
     val vol = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "volumeDialog") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     var brightnessMode by remember {
         mutableIntStateOf(
@@ -1481,10 +1501,18 @@ fun QsGlassVisualPickerPanel(
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ThemeSuiteCard(prefs = prefs)
+
         // Visual QS Skin Selector & Full Layout Controls
         StudioCard("Quick Settings Layout & Grid") {
             val curQs = qs.optString("style", "aosp")
-            val skins = listOf("aosp" to "AOSP", "hyperos4" to "Control Center", "coloros" to "Split Cards")
+            val skins =
+                listOf(
+                    "aosp" to "AOSP",
+                    "hyperos4" to "Control Center",
+                    "coloros" to "Split Cards",
+                    "ios27" to "iOS 27",
+                )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 skins.forEach { (id, label) ->
                     QsSkinVisualTile(
@@ -1625,7 +1653,13 @@ fun QsGlassVisualPickerPanel(
 
         // Visual Power Menu & Volume Panel
         StudioCard("Power & Volume Panel") {
-            val skins = listOf("aosp" to "AOSP", "hyperos4" to "Vertical Pill", "coloros" to "Card Sheet")
+            val skins =
+                listOf(
+                    "aosp" to "AOSP",
+                    "hyperos4" to "Vertical Pill",
+                    "coloros" to "Card Sheet",
+                    "ios27" to "iOS 27",
+                )
             Text("Power Menu", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 skins.forEach { (id, label) ->
@@ -1641,9 +1675,12 @@ fun QsGlassVisualPickerPanel(
                     ) { tint ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box(
-                                Modifier.size(if (id == "hyperos4") 12.dp else 18.dp, if (id == "hyperos4") 20.dp else 10.dp)
+                                Modifier.size(
+                                        if (id == "hyperos4") 12.dp else 18.dp,
+                                        if (id == "hyperos4") 20.dp else 10.dp,
+                                    )
                                     .clip(RoundedCornerShape(if (id == "coloros") 3.dp else 99.dp))
-                                    .background(tint)
+                                    .background(if (id == "ios27") tint.copy(alpha = 0.72f) else tint)
                             )
                             Box(
                                 Modifier.size(10.dp)
@@ -1677,7 +1714,7 @@ fun QsGlassVisualPickerPanel(
                         },
                     ) { tint ->
                         Box(
-                            Modifier.width(if (id == "hyperos4") 12.dp else 10.dp)
+                            Modifier.width(if (id == "hyperos4" || id == "ios27") 12.dp else 10.dp)
                                 .height(22.dp)
                                 .clip(RoundedCornerShape(if (id == "coloros") 4.dp else 99.dp))
                                 .background(tint.copy(alpha = 0.28f)),
@@ -1687,12 +1724,76 @@ fun QsGlassVisualPickerPanel(
                                 Modifier.fillMaxWidth()
                                     .height(14.dp)
                                     .clip(RoundedCornerShape(if (id == "coloros") 4.dp else 99.dp))
-                                    .background(tint)
+                                    .background(if (id == "ios27") tint.copy(alpha = 0.85f) else tint)
                             )
                         }
                     }
                 }
             }
+        }
+
+        // iOS 27 Lock Screen & Bouncer
+        StudioCard("Lock Screen & Bouncer (iOS 27)") {
+            val curLock = lockscreen.optString("style", "aosp")
+            val curNotifMode = lockscreen.optString("notifMode", "stack")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("aosp" to "AOSP", "ios27" to "iOS 27").forEach { (id, label) ->
+                    FilterChip(
+                        selected = curLock == id,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "lockscreen") {
+                                it.put("style", id)
+                            }
+                        },
+                        label = { Text(label, fontSize = 12.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text("Notification Presentation", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("stack" to "Stack", "count" to "Count", "list" to "List").forEach { (id, label) ->
+                    FilterChip(
+                        selected = curNotifMode == id,
+                        onClick = {
+                            tick()
+                            YasThemeJson.mutateSection(resolver, "lockscreen") {
+                                it.put("notifMode", id)
+                            }
+                        },
+                        label = { Text(label, fontSize = 12.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            StudioSwitchRow(
+                title = "Liquid Glass Clock",
+                subtitle = "Optical refraction and specular rim on Lock Screen clock",
+                checked = lockscreen.optBoolean("clockGlass", true),
+                onCheckedChange = { v ->
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "lockscreen") { it.put("clockGlass", v) }
+                },
+            )
+            StudioSwitchRow(
+                title = "Adaptive Depth Stretch",
+                subtitle = "Auto-fit clock height above wallpaper depth subject",
+                checked = lockscreen.optBoolean("adaptiveStretch", true),
+                onCheckedChange = { v ->
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "lockscreen") { it.put("adaptiveStretch", v) }
+                },
+            )
+            StudioSwitchRow(
+                title = "Home Indicator",
+                subtitle = "Show iOS-style bottom gesture bar on Lock Screen",
+                checked = lockscreen.optBoolean("homeIndicator", true),
+                onCheckedChange = { v ->
+                    tick()
+                    YasThemeJson.mutateSection(resolver, "lockscreen") { it.put("homeIndicator", v) }
+                },
+            )
         }
     }
 }
@@ -1799,6 +1900,438 @@ internal fun VisualMiniGlyphTile(
     }
 }
 
+private data class ThemeSuitePreset(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val qsStyle: String,
+    val lockStyle: String,
+    val powerStyle: String,
+    val volStyle: String,
+    val blurSurfaceId: Int,
+    val statusIcons: String,
+    val batteryStyle: Int,
+    val isIosLock: Boolean = false,
+)
+
+private val THEME_SUITE_PRESETS =
+    listOf(
+        ThemeSuitePreset(
+            id = "aosp",
+            label = "AOSP",
+            subtitle = "Clean stock layout",
+            qsStyle = "aosp",
+            lockStyle = "aosp",
+            powerStyle = "aosp",
+            volStyle = "aosp",
+            blurSurfaceId = KacaPresetParams.ARCH_STOCK,
+            statusIcons = "aosp",
+            batteryStyle = 0,
+        ),
+        ThemeSuitePreset(
+            id = "ios27",
+            label = "iOS 27",
+            subtitle = "Liquid glass pack",
+            qsStyle = "ios27",
+            lockStyle = "ios27",
+            powerStyle = "ios27",
+            volStyle = "ios27",
+            blurSurfaceId = KacaPresetParams.ARCH_IOS27_GLASS,
+            statusIcons = "yas-ios",
+            batteryStyle = 106,
+            isIosLock = true,
+        ),
+        ThemeSuitePreset(
+            id = "hyperos4",
+            label = "HyperOS 4",
+            subtitle = "Frosted control center",
+            qsStyle = "hyperos4",
+            lockStyle = "aosp",
+            powerStyle = "hyperos4",
+            volStyle = "hyperos4",
+            blurSurfaceId = KacaPresetParams.ARCH_CRYSTAL_FROST,
+            statusIcons = "yas-hyperos4",
+            batteryStyle = 104,
+        ),
+        ThemeSuitePreset(
+            id = "coloros",
+            label = "ColorOS",
+            subtitle = "Split satin cards",
+            qsStyle = "coloros",
+            lockStyle = "aosp",
+            powerStyle = "coloros",
+            volStyle = "coloros",
+            blurSurfaceId = KacaPresetParams.ARCH_SATIN_ACRYLIC,
+            statusIcons = "yas-coloros16",
+            batteryStyle = 105,
+        ),
+    )
+
+/**
+ * Unified 1-tap OS Theme Pack switcher (`AOSP`, `iOS 27`, `HyperOS 4`, `ColorOS`) that atomically
+ * updates QS, Lock Screen, Power Menu, Volume Dialog, Glass/Blur, Status Bar Icons, and Battery
+ * style with instant Undo.
+ */
+@Composable
+fun ThemeSuiteCard(
+    prefs: PrefSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val view = LocalView.current
+    val rawTheme = prefs[Prefs.theme]
+    val qs = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "qs") }
+    val lockscreen = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "lockscreen") }
+    val power = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "powerMenu") }
+    val vol = remember(rawTheme) { YasThemeJson.readSection(rawTheme, "volumeDialog") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+
+    val curQsStyle = qs.optString("style", "aosp")
+    val curLockStyle = lockscreen.optString("style", "aosp")
+    val curPowerStyle = power.optString("style", "aosp")
+    val curVolStyle = vol.optString("style", "aosp")
+
+    val activeSuiteId =
+        when {
+            curQsStyle == "aosp" &&
+                curLockStyle == "aosp" &&
+                curPowerStyle == "aosp" &&
+                curVolStyle == "aosp" -> "aosp"
+            curQsStyle == "ios27" &&
+                curLockStyle == "ios27" &&
+                curPowerStyle == "ios27" &&
+                curVolStyle == "ios27" -> "ios27"
+            curQsStyle == "hyperos4" &&
+                curLockStyle == "aosp" &&
+                curPowerStyle == "hyperos4" &&
+                curVolStyle == "hyperos4" -> "hyperos4"
+            curQsStyle == "coloros" &&
+                curLockStyle == "aosp" &&
+                curPowerStyle == "coloros" &&
+                curVolStyle == "coloros" -> "coloros"
+            else -> "custom"
+        }
+
+    val suites = THEME_SUITE_PRESETS
+    val activeSuiteLabel = suites.firstOrNull { it.id == activeSuiteId }?.label ?: "Custom"
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StudioCard("Theme Pack") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "1-tap full pack: QS, Lock Screen, Status Bar, Battery, Power, Volume & Glass",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                AnimatedContent(
+                    targetState = activeSuiteId == "custom",
+                    transitionSpec = {
+                        (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                            scaleIn(
+                                initialScale = 0.88f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy),
+                            ))
+                            .togetherWith(
+                                fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                                    scaleOut(targetScale = 0.88f)
+                            )
+                    },
+                    label = "suiteBadge",
+                ) { isCustom ->
+                    Surface(
+                        color =
+                            if (isCustom) MaterialTheme.colorScheme.tertiaryContainer
+                            else MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(99.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isCustom) Icons.Rounded.Tune else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint =
+                                    if (isCustom) MaterialTheme.colorScheme.onTertiaryContainer
+                                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = if (isCustom) "Custom" else activeSuiteLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color =
+                                    if (isCustom) MaterialTheme.colorScheme.onTertiaryContainer
+                                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            suites.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    pair.forEach { suite ->
+                        ThemeSuiteExpressiveTile(
+                            suite = suite,
+                            selected = activeSuiteId == suite.id,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                tick()
+                                val prevBattery = YasThemeJson.readBatteryStyle(resolver)
+                                val prevRaw =
+                                    YasThemeJson.applyThemeSuite(
+                                        resolver = resolver,
+                                        qsStyle = suite.qsStyle,
+                                        lockscreenStyle = suite.lockStyle,
+                                        powerMenuStyle = suite.powerStyle,
+                                        volumeDialogStyle = suite.volStyle,
+                                        blurSurfaceId = suite.blurSurfaceId,
+                                        lockscreenClockGlass = if (suite.isIosLock) true else null,
+                                        lockscreenAdaptiveStretch = if (suite.isIosLock) true else null,
+                                        lockscreenHomeIndicator = if (suite.isIosLock) true else null,
+                                        statusIcons = suite.statusIcons,
+                                        batteryStyle = suite.batteryStyle,
+                                    )
+                                coroutineScope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    val result =
+                                        snackbarHostState.showSnackbar(
+                                            message = "Applied ${suite.label} theme pack",
+                                            actionLabel = "Undo",
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        tick()
+                                        YasThemeJson.restoreRawTheme(resolver, prevRaw)
+                                        YasThemeJson.writeBatteryStyle(resolver, prevBattery)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = snackbarHostState.currentSnackbarData != null,
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)),
+            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) + shrinkVertically(),
+        ) {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    actionColor = MaterialTheme.colorScheme.inversePrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSuiteExpressiveTile(
+    suite: ThemeSuitePreset,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) 26.dp else 18.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "suiteCorner",
+    )
+    val containerColor by animateColorAsState(
+        targetValue =
+            if (selected) colors.primaryContainer
+            else colors.surfaceContainerHigh,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "suiteBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.25f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "suiteBorder",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    Column(
+        modifier =
+            modifier
+                .clip(shape)
+                .background(containerColor)
+                .border(if (selected) 2.dp else 1.dp, borderColor, shape)
+                .clickable(onClick = onClick)
+                .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surfaceContainerLowest)
+                    .padding(7.dp),
+        ) {
+            QsSkinPreviewGlyph(id = suite.id, modifier = Modifier.fillMaxSize())
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) + scaleIn(initialScale = 0.6f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)),
+                exit = fadeOut() + scaleOut(targetScale = 0.6f),
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(18.dp)
+                            .clip(CircleShape)
+                            .background(colors.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = suite.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = suite.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (selected) colors.onPrimaryContainer.copy(alpha = 0.78f)
+                    else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QsSkinPreviewGlyph(
+    id: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when (id) {
+            "hyperos4" -> {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(6.dp)).background(colors.primary))
+                    Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(6.dp)).background(colors.tertiary))
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(4) { i ->
+                        Box(
+                            Modifier.weight(1f)
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(if (i < 2) colors.secondary else colors.surfaceContainerHighest)
+                        )
+                    }
+                }
+            }
+            "ios27" -> {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        Modifier.weight(1.2f)
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.primary.copy(alpha = 0.65f))
+                    )
+                    Box(
+                        Modifier.weight(0.4f)
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(colors.secondary.copy(alpha = 0.72f))
+                    )
+                    Box(
+                        Modifier.weight(0.4f)
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(colors.tertiary.copy(alpha = 0.72f))
+                    )
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(4) { i ->
+                        Box(
+                            Modifier.weight(1f)
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(
+                                    if (i == 0) colors.primary.copy(alpha = 0.8f)
+                                    else colors.surfaceContainerHighest
+                                )
+                        )
+                    }
+                }
+            }
+            "coloros" -> {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1.3f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(colors.primary))
+                    Box(Modifier.weight(0.7f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(colors.secondaryContainer))
+                }
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) {
+                        Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(colors.surfaceContainerHighest))
+                    }
+                }
+            }
+            else -> {
+                repeat(2) { r ->
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            Modifier.weight(1f)
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(if (r == 0) colors.primary else colors.surfaceContainerHighest)
+                        )
+                        Box(
+                            Modifier.weight(1f)
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(if (r == 0) colors.secondaryContainer else colors.surfaceContainerHighest)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun QsSkinVisualTile(
     id: String,
@@ -1808,79 +2341,37 @@ private fun QsSkinVisualTile(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) 22.dp else 16.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "qsCorner",
+    )
     val border by animateColorAsState(if (selected) colors.primary else Color.Transparent, label = "qsBorder")
+    val bg by animateColorAsState(
+        if (selected) colors.primaryContainer.copy(alpha = 0.6f)
+        else colors.surfaceContainerHighest.copy(alpha = 0.68f),
+        label = "qsBg",
+    )
     Column(
         modifier =
             modifier
-                .clip(RoundedCornerShape(18.dp))
-                .background(
-                    if (selected) colors.primaryContainer.copy(alpha = 0.48f)
-                    else colors.surfaceContainerHighest.copy(alpha = 0.68f)
-                )
-                .border(2.dp, border, RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(bg)
+                .border(2.dp, border, RoundedCornerShape(cornerRadius))
                 .clickable(onClick = onClick)
                 .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
+        QsSkinPreviewGlyph(
+            id = id,
             modifier =
                 Modifier.fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(colors.surfaceContainerLowest)
                     .padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            when (id) {
-                "hyperos4" -> {
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(6.dp)).background(colors.primary))
-                        Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(6.dp)).background(colors.tertiary))
-                    }
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(4) { i ->
-                            Box(
-                                Modifier.weight(1f)
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .background(if (i < 2) colors.secondary else colors.surfaceContainerHighest)
-                            )
-                        }
-                    }
-                }
-                "coloros" -> {
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.weight(1.3f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(colors.primary))
-                        Box(Modifier.weight(0.7f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(colors.secondaryContainer))
-                    }
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(3) {
-                            Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(colors.surfaceContainerHighest))
-                        }
-                    }
-                }
-                else -> {
-                    // AOSP pill tiles
-                    repeat(2) { r ->
-                        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(
-                                Modifier.weight(1f)
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .background(if (r == 0) colors.primary else colors.surfaceContainerHighest)
-                            )
-                            Box(
-                                Modifier.weight(1f)
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .background(if (r == 0) colors.secondaryContainer else colors.surfaceContainerHighest)
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

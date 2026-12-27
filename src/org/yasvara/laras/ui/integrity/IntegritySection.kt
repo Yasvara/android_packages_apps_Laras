@@ -6,6 +6,7 @@ package org.yasvara.laras.ui.integrity
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,15 +15,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.yasvara.laras.R
 import org.yasvara.laras.data.integrity.KeyboxProvider
 
-private enum class OpenSheet { PROFILE, PIXEL_PICKER, SAVED_PROFILES, CUSTOM_PIF, KEYBOX }
+private enum class OpenSheet { PROFILE, PIXEL_PICKER, SAVED_PROFILES, CUSTOM_PIF, KEYBOX, KEY_ATTESTATION }
 
 /** The Integrity group: keybox attestation & revocation status, then PIF, keybox and target apps. */
 @Composable
@@ -46,6 +49,27 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
     val keyboxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         it?.let(viewModel::importKeybox)
     }
+    val certPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(viewModel::inspectImportedCert)
+    }
+    var pendingExportContent by remember { mutableStateOf<String?>(null) }
+    val documentSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val payload = pendingExportContent
+        pendingExportContent = null
+        if (uri != null && payload != null) {
+            viewModel.writeTextToUri(uri, payload) { ok ->
+                Toast.makeText(
+                    context,
+                    if (ok) R.string.pif_export_saved else R.string.pif_export_save_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val launchExport: (String, String, String) -> Unit = { fileName, _, content ->
+        pendingExportContent = content
+        documentSaver.launch(fileName)
+    }
     val anyFile = arrayOf("*/*")
 
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -67,6 +91,7 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onPifEnabled = viewModel::setPifEnabled,
             onKeybox = { sheet = OpenSheet.KEYBOX },
             onKeyboxEnabled = viewModel::setKeyboxEnabled,
+            onKeyAttestation = { sheet = OpenSheet.KEY_ATTESTATION },
             onTargets = onOpenTargets,
         )
     }
@@ -82,6 +107,7 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onOpenSavedProfiles = { sheet = OpenSheet.SAVED_PROFILES },
             onOpenManualEditor = { sheet = OpenSheet.CUSTOM_PIF },
             onImport = { profilePicker.launch(anyFile) },
+            onExportActive = { state.pif.stored?.profile?.let(viewModel::preparePifExport) },
             onReset = viewModel::resetProfile,
             onCustomUrl = viewModel::setCustomUrl,
             onChannel = viewModel::setChannel,
@@ -89,14 +115,23 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
         )
         OpenSheet.PIXEL_PICKER -> PixelDevicePickerSheet(
             ui = state.pif,
+            exportUi = state.pifExport,
             onDismiss = { sheet = OpenSheet.PROFILE },
             onSelect = viewModel::setGoogleDevice,
+            onExportDevice = viewModel::preparePifExportForGoogleDevice,
             onRefresh = viewModel::refreshGoogleDevices,
         )
         OpenSheet.SAVED_PROFILES -> SavedProfilesSheet(
             ui = state.pif,
             onDismiss = { sheet = OpenSheet.PROFILE },
             onActivate = viewModel::activateDevice,
+            onExport = viewModel::preparePifExport,
+            onExportAll = {
+                val bundle = org.yasvara.laras.data.integrity.PifProfile.exportBundleJson(
+                    state.pif.devices,
+                )
+                launchExport("yasvara_pif_library.json", "application/json", bundle)
+            },
             onDelete = viewModel::removeLibraryProfile,
         )
         OpenSheet.CUSTOM_PIF -> CustomPifEditorSheet(
@@ -118,7 +153,41 @@ fun IntegritySection(onOpenTargets: () -> Unit, viewModel: IntegrityViewModel = 
             onRenew = viewModel::renewRkpKeybox,
             onAutoRotate = viewModel::setRkpAutoRotate,
         )
+        OpenSheet.KEY_ATTESTATION -> KeyAttestationSheet(
+            ui = state.attestation,
+            onDismiss = { sheet = null },
+            onRun = { mode, idx, alg, idProps, challenge ->
+                viewModel.runKeyAttestation(
+                    mode = mode,
+                    chainIndex = idx,
+                    forceCrl = true,
+                    algorithm = alg,
+                    includeDeviceProps = idProps,
+                    customChallenge = challenge,
+                )
+            },
+            onImportCert = { certPicker.launch(anyFile) },
+            onInstallKeybox = { rawXml ->
+                viewModel.installInspectedKeybox(rawXml) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.keybox_imported else R.string.keybox_problem_invalid_key,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onExportJson = { fname, content -> launchExport(fname, "application/json", content) },
+            onExportPem = { fname, content -> launchExport(fname, "application/x-pem-file", content) },
+        )
         null -> Unit
+    }
+
+    state.pifExport.readyProfile?.let { exportProfile ->
+        PifExportDialog(
+            profile = exportProfile,
+            onDismiss = viewModel::dismissPifExport,
+            onSaveFile = launchExport,
+        )
     }
 
     if (showProviderWebView) {

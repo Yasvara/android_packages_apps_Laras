@@ -5,6 +5,7 @@
 package org.yasvara.laras.ui.integrity
 
 import android.app.DatePickerDialog
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -160,11 +162,20 @@ fun TargetAppsScreen(onBack: () -> Unit, viewModel: TargetAppsViewModel = viewMo
             }
             else -> items(visible.size, key = { visible[it].packageName }) { i ->
                 val app = visible[i]
+                val ctx = LocalContext.current
                 TargetRow(
                     app = app,
                     checked = app.packageName in ui.selected,
                     patchOverride = ui.patchOverrides[app.packageName],
                     shape = groupedShape(i, visible.size),
+                    onResetRiskCache = {
+                        viewModel.resetAppRiskCache(app.packageName)
+                        Toast.makeText(
+                            ctx,
+                            ctx.getString(R.string.targets_risk_cache_reset_done, app.label),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
                 ) {
                     viewModel.toggle(app.packageName, it)
                 }
@@ -180,6 +191,7 @@ private fun TargetRow(
     checked: Boolean,
     patchOverride: String?,
     shape: Shape,
+    onResetRiskCache: () -> Unit,
     onChange: (Boolean) -> Unit,
 ) {
     val required = app.packageName in TargetsRepository.REQUIRED
@@ -196,7 +208,7 @@ private fun TargetRow(
                 .toggleable(protected, enabled = !required, role = Role.Switch, onValueChange = onChange)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppIcon(app.packageName, size = 38.dp)
             Column(Modifier.weight(1f)) {
@@ -210,6 +222,16 @@ private fun TargetRow(
                     maxLines = 2,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (protected) {
+                IconButton(onClick = onResetRiskCache, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.targets_reset_risk_cache),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             CheckSwitch(checked = protected, enabled = !required)
         }

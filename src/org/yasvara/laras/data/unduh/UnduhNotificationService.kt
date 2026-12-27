@@ -227,8 +227,6 @@ class UnduhNotificationService : Service() {
             .setProgress(0, 0, true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setGroup(GROUP_PROGRESS)
-            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(openAppPendingIntent())
             .build()
@@ -288,8 +286,6 @@ class UnduhNotificationService : Service() {
             .setContentText(bodyText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setGroup(GROUP_PROGRESS)
-            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(openAppPendingIntent())
 
@@ -371,8 +367,6 @@ class UnduhNotificationService : Service() {
             .setContentTitle(title)
             .setContentText(snapshot.first().first)
             .setAutoCancel(true)
-            .setGroup(GROUP_RESULT)
-            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setDeleteIntent(deletePi)
             .setContentIntent(openAppPendingIntent())
 
@@ -413,12 +407,17 @@ class UnduhNotificationService : Service() {
     }
 
     private fun ensureChannels() {
+        // Clean up legacy IMPORTANCE_LOW progress channel that Android placed in Silent.
+        runCatching { notifications.deleteNotificationChannel(LEGACY_CHANNEL_PROGRESS) }
+
         val progress = NotificationChannel(
             CHANNEL_PROGRESS,
             getString(R.string.unduh_notif_channel_progress),
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = getString(R.string.unduh_notif_channel_progress_desc)
+            setSound(null, null)
+            enableVibration(false)
             setShowBadge(false)
         }
         val result = NotificationChannel(
@@ -436,10 +435,9 @@ class UnduhNotificationService : Service() {
         private const val TAG = "UnduhNotifSvc"
         private const val PREFS_NAME = "unduh_notif_state"
         private const val KEY_LAST_TERMINAL_ID = "last_terminal_id"
-        private const val CHANNEL_PROGRESS = "unduh_progress"
+        private const val LEGACY_CHANNEL_PROGRESS = "unduh_progress"
+        private const val CHANNEL_PROGRESS = "unduh_progress_v2"
         private const val CHANNEL_RESULT = "unduh_result"
-        private const val GROUP_PROGRESS = "org.yasvara.laras.UNDUH_PROGRESS"
-        private const val GROUP_RESULT = "org.yasvara.laras.UNDUH_RESULT"
         private const val NOTIF_PROGRESS_ID = 47001
         private const val NOTIF_RESULT_ID = 47100
 

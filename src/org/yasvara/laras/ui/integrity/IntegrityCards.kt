@@ -47,7 +47,9 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -93,6 +95,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.yasvara.laras.R
+import org.yasvara.laras.data.integrity.GoogleDevice
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifProfile
 import org.yasvara.laras.data.integrity.PifSource
@@ -104,7 +107,7 @@ import org.yasvara.laras.ui.components.StatusLine
 import org.yasvara.laras.ui.components.Tone
 import org.yasvara.laras.ui.components.groupedShape
 
-/** Profile, keybox and target apps as one grouped list; a row opens its sheet. */
+/** Profile, keybox, key attestation audit, and target apps as one grouped list; a row opens its sheet. */
 @Composable
 internal fun ProtectionList(
     state: IntegrityUiState,
@@ -112,10 +115,12 @@ internal fun ProtectionList(
     onPifEnabled: (Boolean) -> Unit,
     onKeybox: () -> Unit,
     onKeyboxEnabled: (Boolean) -> Unit,
+    onKeyAttestation: () -> Unit,
     onTargets: () -> Unit,
 ) {
     val pif = state.pif
     val keybox = state.keybox
+    val att = state.attestation.inspection
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         ListRow(
             icon = Icons.Rounded.PhoneAndroid,
@@ -149,10 +154,22 @@ internal fun ProtectionList(
             switchEnabled = keybox.info != null,
         )
         ListRow(
+            icon = Icons.Rounded.VerifiedUser,
+            title = stringResource(R.string.keyattest_title),
+            summary = if (att != null) {
+                "${att.rootStatus.name} · ${att.passCount} PASS, ${att.warnCount} WARN, ${att.failCount} FAIL"
+            } else {
+                stringResource(R.string.keyattest_row_summary)
+            },
+            summaryColor = if (att != null && att.failCount > 0) MaterialTheme.colorScheme.error else null,
+            index = 2,
+            onClick = onKeyAttestation,
+        )
+        ListRow(
             icon = Icons.Rounded.Apps,
             title = stringResource(R.string.targets_title),
             summary = pluralStringResource(R.plurals.targets_count, state.targetCount, state.targetCount),
-            index = 2,
+            index = 3,
             onClick = onTargets,
         )
         Text(
@@ -164,7 +181,7 @@ internal fun ProtectionList(
     }
 }
 
-private const val ROWS = 3
+private const val ROWS = 4
 
 /**
  * A list row: tapping it opens its detail, and a switch, when given, sits behind a divider so
@@ -259,6 +276,7 @@ internal fun ProfileSheet(
     onOpenSavedProfiles: () -> Unit,
     onOpenManualEditor: () -> Unit,
     onImport: () -> Unit,
+    onExportActive: () -> Unit,
     onReset: () -> Unit,
     onCustomUrl: (String) -> Unit,
     onChannel: (PifChannel) -> Unit,
@@ -359,6 +377,17 @@ internal fun ProfileSheet(
                         }
                         if (activeDevice.isNotEmpty()) {
                             MetaPill(activeDevice, monospace = true)
+                        }
+                    }
+                    if (!stockMode && profile != null) {
+                        OutlinedButton(
+                            onClick = onExportActive,
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            shape = CircleShape,
+                        ) {
+                            Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.pif_export_active))
                         }
                     }
                 }
@@ -558,8 +587,10 @@ internal fun ProfileSheet(
 @Composable
 internal fun PixelDevicePickerSheet(
     ui: PifUi,
+    exportUi: PifExportUi,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    onExportDevice: (GoogleDevice) -> Unit,
     onRefresh: (Boolean) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -661,7 +692,7 @@ internal fun PixelDevicePickerSheet(
             }
         }
 
-        NoticeLine(ui.notice)
+        NoticeLine(exportUi.notice ?: ui.notice)
 
         if (filtered.isEmpty() && !ui.devicesLoading) {
             Surface(
@@ -741,6 +772,22 @@ internal fun PixelDevicePickerSheet(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                            val exportingThis = exportUi.loadingDeviceId == device.id
+                            IconButton(
+                                onClick = { onExportDevice(device) },
+                                enabled = exportUi.loadingDeviceId == null,
+                            ) {
+                                if (exportingThis) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.Share,
+                                        contentDescription = stringResource(R.string.pif_export_title),
+                                        tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -749,13 +796,15 @@ internal fun PixelDevicePickerSheet(
     }
 }
 
-/** Full-width Material 3 Expressive saved PIF library sheet with delete support. */
+/** Full-width Material 3 Expressive saved PIF library sheet with export and delete support. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SavedProfilesSheet(
     ui: PifUi,
     onDismiss: () -> Unit,
     onActivate: (String) -> Unit,
+    onExport: (PifProfile) -> Unit,
+    onExportAll: () -> Unit,
     onDelete: (String) -> Unit,
 ) {
     Sheet(onDismiss) {
@@ -766,6 +815,15 @@ internal fun SavedProfilesSheet(
             else pluralStringResource(R.plurals.pif_library_count, ui.devices.size, ui.devices.size),
             monospace = false,
         )
+
+        if (ui.devices.size > 1) {
+            OutlinedButton(
+                onClick = onExportAll,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.pif_export_all, ui.devices.size))
+            }
+        }
 
         if (ui.devices.isEmpty()) {
             Surface(
@@ -821,6 +879,14 @@ internal fun SavedProfilesSheet(
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { onExport(device) }) {
+                                Icon(
+                                    Icons.Rounded.Share,
+                                    contentDescription = stringResource(R.string.pif_export_title),
+                                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             if (active) {

@@ -26,6 +26,47 @@ class PifProfile private constructor(private val fields: Map<String, String>) {
     fun toJson(): String = JSONObject(fields).toString()
     fun toPrettyJson(): String = JSONObject(fields).toString(2)
 
+    /** Standard PlayIntegrityFix / TrickyStore `pif.prop` key=value format in canonical order. */
+    fun toProp(): String {
+        val ordered = LinkedHashMap<String, String>()
+        for (k in PROP_ORDER) {
+            fields[k]?.takeIf { it.isNotBlank() }?.let { ordered[k] = it }
+        }
+        for ((k, v) in fields) {
+            if (k !in ordered && v.isNotBlank()) ordered[k] = v
+        }
+        return ordered.entries.joinToString("\n") { (k, v) -> "$k=$v" } + "\n"
+    }
+
+    /** Safe filename stem for exporting this profile, e.g. `pif_komodo_2026-11-05.json`. */
+    fun exportFileName(ext: String): String {
+        val dev = (device.ifEmpty { model }).lowercase().replace(Regex("[^a-z0-9_-]+"), "_").trim('_')
+            .ifEmpty { "profile" }
+        val patch = securityPatch.replace(Regex("[^0-9-]+"), "").ifEmpty { "custom" }
+        return "pif_${dev}_${patch}.$ext"
+    }
+
+    /** PlayIntegrityFork / Osm0sis extended `custom.pif.json` schema with spoof control flags. */
+    fun toOsm0sisJson(): String {
+        val o = JSONObject()
+        for (k in PROP_ORDER) {
+            fields[k]?.takeIf { it.isNotEmpty() }?.let { o.put(k, it) }
+        }
+        for ((k, v) in fields) {
+            if (!o.has(k) && v.isNotEmpty()) o.put(k, v)
+        }
+        o.put("spoofBuild", "1")
+        o.put("spoofProps", "0")
+        o.put("spoofProvider", "0")
+        o.put("spoofSignature", "0")
+        o.put("spoofVendingFinger", "0")
+        o.put("spoofVendingSdk", "0")
+        o.put("verboseLogs", "0")
+        return o.toString(2)
+    }
+
+    fun allFields(): Map<String, String> = LinkedHashMap(fields)
+
     /**
      * True when [raw] differs semantically from this normalized profile (e.g. a legacy Canary
      * entry with stale `"RELEASE":"16"` or missing derived fields), ignoring JSON key order,
@@ -50,6 +91,13 @@ class PifProfile private constructor(private val fields: Map<String, String>) {
     override fun hashCode() = fields.hashCode()
 
     companion object {
+        private val PROP_ORDER = listOf(
+            "MANUFACTURER", "MODEL", "FINGERPRINT", "BRAND", "PRODUCT", "DEVICE",
+            "RELEASE", "ID", "INCREMENTAL", "TYPE", "TAGS",
+            "SECURITY_PATCH", "DEVICE_INITIAL_SDK_INT", "FIRST_API_LEVEL",
+            "BOARD_API_LEVEL", "API_LEVEL",
+        )
+
         private val KEYS = listOf(
             "BRAND", "DEVICE", "FINGERPRINT", "ID", "MANUFACTURER", "MODEL", "PRODUCT",
             "SECURITY_PATCH", "DEVICE_INITIAL_SDK_INT", "FIRST_API_LEVEL",
@@ -60,6 +108,20 @@ class PifProfile private constructor(private val fields: Map<String, String>) {
             fp.count { it == '/' } >= 4 && fp.contains(':') && fp.endsWith("release-keys")
 
         fun fromJson(text: String): PifProfile? = parse(text)
+
+        /** Exports a list of profiles as a structured JSON array bundle. */
+        fun exportBundleJson(profiles: List<PifProfile>): String {
+            val arr = org.json.JSONArray()
+            for (p in profiles) {
+                arr.put(JSONObject(p.allFields()))
+            }
+            return JSONObject().apply {
+                put("format", "yasvara_pif_bundle_v1")
+                put("exported_at", System.currentTimeMillis())
+                put("count", profiles.size)
+                put("profiles", arr)
+            }.toString(2)
+        }
 
         /** Builds and normalizes a profile from manually entered fields; null if fingerprint invalid. */
         fun fromFields(entries: Map<String, String>): PifProfile? {

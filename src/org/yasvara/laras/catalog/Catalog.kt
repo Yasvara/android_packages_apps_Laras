@@ -155,7 +155,8 @@ enum class EyeCareMode(override val value: Int, override val label: Int) : Choic
 enum class QsStyle(val id: String, override val label: Int) : ChoiceOption {
     AOSP("aosp", R.string.option_default),
     COLOROS("coloros", R.string.icons_coloros16),
-    HYPEROS4("hyperos4", R.string.icons_hyperos4);
+    HYPEROS4("hyperos4", R.string.icons_hyperos4),
+    IOS27("ios27", R.string.icons_ios27);
 
     override val value: Int get() = ordinal
 
@@ -164,9 +165,44 @@ enum class QsStyle(val id: String, override val label: Int) : ChoiceOption {
             when (raw?.trim()?.lowercase()) {
                 "coloros", "cos" -> COLOROS
                 "hyperos4", "hyperos" -> HYPEROS4
+                "ios27", "ios" -> IOS27
                 else -> AOSP
             }
     }
+}
+
+/** Pluggable Lock Screen & Bouncer skin ids stored under `yasvara_theme.lockscreen.style`. */
+enum class LockscreenStyle(val id: String, override val label: Int) : ChoiceOption {
+    AOSP("aosp", R.string.option_default),
+    IOS27("ios27", R.string.icons_ios27);
+
+    override val value: Int get() = ordinal
+
+    companion object {
+        fun fromId(raw: String?): LockscreenStyle =
+            when (raw?.trim()?.lowercase()) {
+                "ios27", "ios" -> IOS27
+                else -> AOSP
+            }
+    }
+}
+
+/** Canonical `yasvara_theme.lockscreen` keys and defaults aligned with `YasLockscreenConfig`. */
+object LockscreenDefaults {
+    const val SECTION = "lockscreen"
+    const val KEY_STYLE = "style"
+    const val KEY_NOTIF_MODE = "notifMode"
+    const val KEY_CLOCK_GLASS = "clockGlass"
+    const val KEY_ADAPTIVE_STRETCH = "adaptiveStretch"
+    const val KEY_HOME_INDICATOR = "homeIndicator"
+
+    const val STYLE = "aosp"
+    const val NOTIF_MODE = "stack"
+    const val CLOCK_GLASS = true
+    const val ADAPTIVE_STRETCH = true
+    const val HOME_INDICATOR = true
+
+    val NOTIF_MODES: List<String> = listOf("stack", "count", "list")
 }
 
 /**
@@ -210,7 +246,8 @@ object QsDefaults {
     const val COLUMNS_PORTRAIT = 4
     val COLUMNS_PORTRAIT_RANGE: IntRange = 3..5
 
-    val STYLE_IDS: List<String> = listOf(QsStyle.AOSP.id, QsStyle.COLOROS.id, QsStyle.HYPEROS4.id)
+    val STYLE_IDS: List<String> =
+        listOf(QsStyle.AOSP.id, QsStyle.COLOROS.id, QsStyle.HYPEROS4.id, QsStyle.IOS27.id)
 }
 
 /** How strongly Wi-Fi network selection favours 5/6 GHz, read by the Wi-Fi service. */

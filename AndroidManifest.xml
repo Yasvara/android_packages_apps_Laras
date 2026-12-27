@@ -102,6 +102,9 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- The launcher's home screen preview and icon shapes. -->
     <uses-permission android:name="com.android.launcher3.permission.GRID_CONTROL" />
 
@@ -606,6 +609,17 @@
             android:name=".data.integrity.IntegrityCheckProvider"
             android:authorities="org.yasvara.laras.integrity"
             android:exported="true" />
+
+        <!-- Serves downloaded files (APK, PDF, Office docs, archives, media) safely via content:// URIs. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="org.yasvara.laras.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/unduh_file_paths" />
+        </provider>
 
         <!-- Auto-Clean: Zero-idle-overhead scheduled maintenance via Android JobScheduler. -->
         <service

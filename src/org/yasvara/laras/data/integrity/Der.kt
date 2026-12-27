@@ -45,6 +45,15 @@ internal class Der(private val b: ByteArray, var pos: Int = 0, private val limit
         return v
     }
 
+    /** INTEGER as a signed big-endian long (timestamps, RSA exponent, package versions). */
+    fun long(t: Tlv): Long {
+        var v = if (t.end > t.start && b[t.start] < 0) -1L else 0L
+        for (i in t.start until t.end) v = (v shl 8) or (b[i].toLong() and 0xffL)
+        return v
+    }
+
+    fun utf8(t: Tlv): String = String(b, t.start, t.end - t.start, Charsets.UTF_8)
+
     fun boolean(t: Tlv) = t.end > t.start && b[t.start].toInt() != 0
 
     companion object {

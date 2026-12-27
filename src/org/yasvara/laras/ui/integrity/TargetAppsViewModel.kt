@@ -113,6 +113,19 @@ class TargetAppsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Schedules a per-package DFP/risk cache reset without wiping login data, then restarts the app. */
+    fun resetAppRiskCache(packageName: String) {
+        if (!android.security.yasvara.YasvaraRiskCacheReset.isValidPackageName(packageName)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = store.getString(android.security.yasvara.YasvaraRiskCacheReset.KEY_RISK_CACHE_RESET)
+            val merged = android.security.yasvara.YasvaraRiskCacheReset.mergePackageEpoch(
+                current, packageName, System.currentTimeMillis(),
+            )
+            store.putString(android.security.yasvara.YasvaraRiskCacheReset.KEY_RISK_CACHE_RESET, merged)
+            PlayServices.kill(getApplication(), listOf(packageName))
+        }
+    }
+
     private fun readOverrides(): Map<String, String> {
         val raw = store.getString(IntegrityKeys.TS_PATCH_OVERRIDE).trim()
         if (raw.isEmpty()) return emptyMap()

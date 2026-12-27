@@ -4,8 +4,12 @@
  */
 package org.yasvara.laras.ui.integrity
 
+import org.yasvara.laras.data.integrity.AttestAlgorithm
+import org.yasvara.laras.data.integrity.AttestationMode
+import org.yasvara.laras.data.integrity.AttestationService
 import org.yasvara.laras.data.integrity.IntegrityReport
 import org.yasvara.laras.data.integrity.GoogleDevice
+import org.yasvara.laras.data.integrity.KeyAttestationInspection
 import org.yasvara.laras.data.integrity.KeyboxInfo
 import org.yasvara.laras.data.integrity.PifChannel
 import org.yasvara.laras.data.integrity.PifProfile
@@ -56,6 +60,23 @@ data class KeyboxUi(
 
 data class CheckUi(val running: Boolean = false, val report: IntegrityReport? = null)
 
+data class KeyAttestationUi(
+    val running: Boolean = false,
+    val mode: AttestationMode = AttestationMode.LIVE_TEE,
+    val algorithm: AttestAlgorithm = AttestAlgorithm.EC_P256,
+    val includeDeviceProps: Boolean = false,
+    val customChallenge: String = "",
+    val keyboxChainIndex: Int = 0,
+    val inspection: KeyAttestationInspection? = null,
+    val strongBoxSupported: Boolean = false,
+)
+
+data class PifExportUi(
+    val loadingDeviceId: String? = null,
+    val readyProfile: PifProfile? = null,
+    val notice: Notice? = null,
+)
+
 enum class Health { READY, ATTENTION, OFF }
 
 /** What carries the verdict: a keybox answers attestation, else the profile stands in for it. */
@@ -70,6 +91,9 @@ data class IntegrityUiState(
     val keybox: KeyboxUi = KeyboxUi(),
     val targetCount: Int = 0,
     val check: CheckUi = CheckUi(),
+    val attestation: KeyAttestationUi = KeyAttestationUi(),
+    val pifExport: PifExportUi = PifExportUi(),
+    val runtimeStatus: AttestationService.RuntimeStatus? = null,
     val restartPending: Boolean = false,
 ) {
     val issue: Issue?

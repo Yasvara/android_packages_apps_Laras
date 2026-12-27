@@ -38,6 +38,27 @@ class RevocationFeed(private val context: Context) {
         return Revocation.Valid(now)
     }
 
+    /**
+     * Checks each certificate individually against Google's revocation list.
+     * Returns `null` if the list could not be fetched; otherwise a map of revoked serial -> reason.
+     */
+    suspend fun checkEach(
+        chain: List<X509Certificate>,
+        force: Boolean = false,
+    ): Map<BigInteger, String>? {
+        if (chain.isEmpty()) return emptyMap()
+        val entries = try {
+            entries(force)
+        } catch (_: FetchException) {
+            return null
+        }
+        val revoked = LinkedHashMap<BigInteger, String>()
+        for (cert in chain) {
+            lookup(entries, cert.serialNumber)?.let { revoked[cert.serialNumber] = it }
+        }
+        return revoked
+    }
+
     private suspend fun entries(force: Boolean = false): JSONObject {
         if (!force) {
             cached?.takeIf { System.currentTimeMillis() - it.first < CACHE_MS }?.let { return it.second }

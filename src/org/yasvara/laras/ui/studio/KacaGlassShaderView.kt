@@ -121,10 +121,12 @@ data class KacaPresetParams(
         const val ARCH_SATIN_ACRYLIC = 6
         const val ARCH_PRISMATIC_CROWN = 7
         const val ARCH_CUSTOM = 8
+        const val ARCH_IOS27_GLASS = 9
+        const val ARCH_IOS27_PASSCODE = 10
 
         private const val CONTINUOUS_EXTENT_COEFF = 0.52866483f
 
-        /** Maps string archetype keys used in theme JSON to numeric IDs `0..8`. */
+        /** Maps string archetype keys used in theme JSON to numeric IDs `0..10`. */
         fun idFromName(name: String): Int =
             when (name.lowercase(Locale.US).trim()) {
                 "off", "none", "0" -> ARCH_OFF
@@ -136,16 +138,18 @@ data class KacaPresetParams(
                 "fluent_acrylic", "satin_acrylic", "acrylic", "6" -> ARCH_SATIN_ACRYLIC
                 "prismatic_crown", "prismatic", "7" -> ARCH_PRISMATIC_CROWN
                 "custom", "8" -> ARCH_CUSTOM
+                "ios27_glass", "ios_glass", "9" -> ARCH_IOS27_GLASS
+                "ios27_passcode", "ios_passcode", "10" -> ARCH_IOS27_PASSCODE
                 else -> ARCH_STOCK
             }
 
-        /** Builds exact Kaca preset parameters for archetype ID `0..8` matching `kaca/src/lib.rs`. */
+        /** Builds exact Kaca preset parameters for archetype ID `0..10` matching `YasKacaController`. */
         fun fromId(
             archId: Int,
             customCsv: String = "",
             isDark: Boolean = true,
         ): KacaPresetParams =
-            when (archId.coerceIn(ARCH_OFF, ARCH_CUSTOM)) {
+            when (archId.coerceIn(ARCH_OFF, ARCH_IOS27_PASSCODE)) {
                 ARCH_OFF ->
                     KacaPresetParams(
                         archId = ARCH_OFF,
@@ -273,6 +277,40 @@ data class KacaPresetParams(
                         refractMult = 1.52f,
                         falloffP = 2.4f,
                         rimSharpMix = 0.46f,
+                    )
+                ARCH_IOS27_GLASS ->
+                    KacaPresetParams(
+                        archId = ARCH_IOS27_GLASS,
+                        label = "iOS 27 Glass",
+                        vibrancy = 1.48f,
+                        bevelScale = 1.12f,
+                        dispersion = 0.052f,
+                        rimIntensity = 0.84f,
+                        lumaCeiling = 0.26f,
+                        tintAlpha = 0.18f,
+                        squircleN = 4.2f,
+                        radiusScale = 1.0f,
+                        isRefractive = true,
+                        refractMult = 1.28f,
+                        falloffP = 2.3f,
+                        rimSharpMix = 0.48f,
+                    )
+                ARCH_IOS27_PASSCODE ->
+                    KacaPresetParams(
+                        archId = ARCH_IOS27_PASSCODE,
+                        label = "iOS 27 Passcode",
+                        vibrancy = 1.40f,
+                        bevelScale = 1.04f,
+                        dispersion = 0.044f,
+                        rimIntensity = 0.80f,
+                        lumaCeiling = 0.30f,
+                        tintAlpha = 0.22f,
+                        squircleN = 4.0f,
+                        radiusScale = 1.05f,
+                        isRefractive = true,
+                        refractMult = 1.15f,
+                        falloffP = 2.2f,
+                        rimSharpMix = 0.42f,
                     )
                 else -> parseCustomCsv(customCsv)
             }
@@ -607,6 +645,8 @@ fun KacaGlassLiveCanvas(
                         KacaPresetParams.ARCH_LIQUID_GLASS_CLEAR -> 14f
                         KacaPresetParams.ARCH_SATIN_ACRYLIC -> 36f
                         KacaPresetParams.ARCH_PRISMATIC_CROWN -> 22f
+                        KacaPresetParams.ARCH_IOS27_GLASS -> 26f
+                        KacaPresetParams.ARCH_IOS27_PASSCODE -> 30f
                         else -> 24f
                     }
                 (baseDp * surfaceParams.radiusScale.coerceIn(0.25f, 2f)).dp.toPx().coerceIn(0f, 110f)

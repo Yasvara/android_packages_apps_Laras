@@ -21,7 +21,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.PressInteraction
@@ -32,21 +34,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -76,16 +83,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import org.yasvara.laras.R
@@ -97,6 +107,7 @@ import org.yasvara.laras.catalog.SystemGroup
 import org.yasvara.laras.data.PrefEditor
 import org.yasvara.laras.data.PrefSnapshot
 import org.yasvara.laras.ui.Route
+import org.yasvara.laras.ui.pantau.MonitorPage
 import org.yasvara.laras.ui.components.ChoiceButtons
 import org.yasvara.laras.ui.components.EntryList
 import org.yasvara.laras.ui.components.LarasEmptyState
@@ -109,7 +120,7 @@ import org.yasvara.laras.ui.components.SafeModeBanner
 import org.yasvara.laras.ui.components.groupedShape
 import org.yasvara.laras.ui.components.rememberInteraction
 import org.yasvara.laras.ui.components.rememberPressScale
-import org.yasvara.laras.ui.components.tone
+import org.yasvara.laras.ui.components.tileTone
 import org.yasvara.laras.ui.glyph.GroupArt
 import org.yasvara.laras.ui.glyph.HomeFacts
 import org.yasvara.laras.ui.glyph.PENTAS_PACKAGE
@@ -183,89 +194,213 @@ fun HomeScreen(
     onLockView: (LockView) -> Unit,
     onOpen: (Route) -> Unit,
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val context = LocalContext.current
     val activity = context as? android.app.Activity
     var query by rememberSaveable { mutableStateOf("") }
     val changed = Catalog.prefs.count(prefs::isChanged)
     val facts = rememberHomeFacts(prefs)
+    val pagerState = rememberPagerState(initialPage = 1, pageCount = { 2 })
+    val scope = rememberCoroutineScope()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = LarasSurfaces.pageCanvas,
         topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                navigationIcon = {
-                    IconButton(onClick = { activity?.finish() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.navigate_up))
-                    }
+            HomeTopSwitcherBar(
+                selectedPage = pagerState.currentPage,
+                changedCount = changed,
+                onBack = { activity?.finish() },
+                onSelectPage = { page ->
+                    scope.launch { pagerState.animateScrollToPage(page) }
                 },
-                actions = {
-                    ChangedAction(changed) { onOpen(Route.Changed) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = LarasSurfaces.pageCanvas,
-                    scrolledContainerColor = LarasSurfaces.pageCanvas,
-                ),
-                scrollBehavior = scroll,
+                onOpenChanged = { onOpen(Route.Changed) },
             )
         },
     ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item(key = "safe-mode") {
-                SafeModeBanner(
-                    prefs,
-                    editor,
-                    onRestoreColors = { editor.set(Prefs.colorSpec, null) },
-                    modifier = Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal),
-                )
-            }
-            item(key = "search") {
-                LarasSearchBar(
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+        ) { page ->
+            when (page) {
+                0 -> CustomizeHomePage(
+                    padding = padding,
                     query = query,
                     onQueryChange = { query = it },
-                    placeholder = stringResource(R.string.home_search),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal, vertical = 4.dp),
+                    prefs = prefs,
+                    editor = editor,
+                    facts = facts,
+                    context = context,
+                    onOpen = onOpen,
+                )
+                else -> MonitorPage(
+                    contentPadding = padding,
+                    onOpenProcesses = { onOpen(Route.Processes) },
                 )
             }
+        }
+    }
+}
 
-            if (query.isBlank()) {
-                item(key = "system") {
-                    SectionLabel(stringResource(R.string.home_system), Modifier.padding(horizontal = 16.dp))
+@Composable
+private fun HomeTopSwitcherBar(
+    selectedPage: Int,
+    changedCount: Int,
+    onBack: () -> Unit,
+    onSelectPage: (Int) -> Unit,
+    onOpenChanged: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LarasSurfaces.pageCanvas)
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.navigate_up))
+        }
+
+        // M3E Vertical Icon-over-Label Switcher (Customize | Monitor)
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = scheme.surfaceContainerHigh,
+        ) {
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HomeSwitcherTab(
+                    icon = Icons.Rounded.Tune,
+                    label = "Customize",
+                    selected = selectedPage == 0,
+                    onClick = { onSelectPage(0) },
+                )
+                HomeSwitcherTab(
+                    icon = Icons.Rounded.Speed,
+                    label = "Monitor",
+                    selected = selectedPage == 1,
+                    onClick = { onSelectPage(1) },
+                )
+            }
+        }
+
+        ChangedAction(changedCount, onOpenChanged)
+    }
+}
+
+@Composable
+private fun HomeSwitcherTab(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) scheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        label = "tab-bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        label = "tab-fg",
+    )
+
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(19.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = contentColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun CustomizeHomePage(
+    padding: PaddingValues,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    prefs: PrefSnapshot,
+    editor: PrefEditor,
+    facts: HomeFacts,
+    context: Context,
+    onOpen: (Route) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = padding.calculateTopPadding() + 4.dp,
+            bottom = padding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "safe-mode") {
+            SafeModeBanner(
+                prefs,
+                editor,
+                onRestoreColors = { editor.set(Prefs.colorSpec, null) },
+                modifier = Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal),
+            )
+        }
+        item(key = "search") {
+            LarasSearchBar(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = stringResource(R.string.home_search),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal, vertical = 4.dp),
+            )
+        }
+
+        if (query.isBlank()) {
+            item(key = "system") {
+                SectionLabel(stringResource(R.string.home_system), Modifier.padding(horizontal = 16.dp))
+            }
+            val shown =
+                SystemGroup.entries.filterNot {
+                    it.planned || it == SystemGroup.MODULES || it == SystemGroup.GESTURES
                 }
-                val shown =
-                    SystemGroup.entries.filterNot {
-                        it.planned || it == SystemGroup.MODULES || it == SystemGroup.GESTURES
-                    }
-                val rows = shown.filter { it.wide }.map { listOf(it) } + shown.filterNot { it.wide }.chunked(2)
-                items(rows.size, key = { "groups-$it" }) { row ->
-                    Row(
-                        Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rows[row].forEachIndexed { column, group ->
-                            GroupCard(group, row * 2 + column, facts, prefs, Modifier.weight(1f)) {
-                                when (group) {
-                                    SystemGroup.UPDATES -> onOpen(Route.Pasang)
-                                    SystemGroup.PENTAS -> openPentas(context)
-                                    else -> onOpen(Route.Group(group))
-                                }
+            val rows = shown.filter { it.wide }.map { listOf(it) } + shown.filterNot { it.wide }.chunked(2)
+            items(rows.size, key = { "groups-$it" }) { row ->
+                Row(
+                    Modifier.padding(horizontal = LarasSpacing.ScreenHorizontal).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rows[row].forEachIndexed { column, group ->
+                        GroupCard(group, row * 2 + column, facts, prefs, Modifier.weight(1f)) {
+                            when (group) {
+                                SystemGroup.UPDATES -> onOpen(Route.Pasang)
+                                SystemGroup.PENTAS -> openPentas(context)
+                                else -> onOpen(Route.Group(group))
                             }
                         }
-                        if (rows[row].size == 1 && !rows[row][0].wide) Spacer(Modifier.weight(1f))
                     }
+                    if (rows[row].size == 1 && !rows[row][0].wide) Spacer(Modifier.weight(1f))
                 }
-            } else {
-                item(key = "results") { SearchResults(query, prefs, editor, onOpen) }
             }
+        } else {
+            item(key = "results") { SearchResults(query, prefs, editor, onOpen) }
         }
     }
 }
@@ -344,7 +479,8 @@ private fun GroupCard(
         )
     }
     val rise = with(LocalDensity.current) { 24.dp.toPx() }
-    val tone = group.tone()
+    val tile = group.tileTone(LarasSurfaces.card)
+    val tone = tile.art
     Surface(
         onClick = onClick,
         modifier = modifier.graphicsLayer {
@@ -354,7 +490,8 @@ private fun GroupCard(
             scaleY = press
         },
         shape = RoundedCornerShape(if (group.wide) 32.dp else 28.dp),
-        color = tone.container.copy(alpha = 0.32f).compositeOver(LarasSurfaces.card),
+        color = tile.surface,
+        contentColor = tile.title,
         interactionSource = interaction,
     ) {
         Box(Modifier.fillMaxWidth().height(group.cardHeight)) {
@@ -378,13 +515,14 @@ private fun GroupCard(
                 Text(
                     stringResource(group.title),
                     style = MaterialTheme.typography.titleMedium,
+                    color = tile.title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     group.status(facts, prefs),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tile.summary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -52,6 +52,7 @@ import org.yasvara.laras.ui.kait.ScopeScreen
 import org.yasvara.laras.ui.keyboard.KetikFlagEditorScreen
 import org.yasvara.laras.ui.lelap.LelapAppsScreen
 import org.yasvara.laras.ui.padat.PadatScreen
+import org.yasvara.laras.ui.pantau.ProcessesScreen
 import org.yasvara.laras.ui.pasang.PasangScreen
 import org.yasvara.laras.ui.resik.ResikScreen
 import org.yasvara.laras.ui.preview.LocalKeyguardRenderer
@@ -83,6 +84,7 @@ sealed interface Route {
     val id: String
 
     data object Home : Route { override val id = "home" }
+    data object Processes : Route { override val id = "processes" }
 
     data class Editor(val surface: Surface, val focus: Element? = null) : Route {
         override val id = "editor:${surface.name}:${focus?.name.orEmpty()}"
@@ -150,6 +152,7 @@ sealed interface Route {
                 "akar_app" -> AkarApp(arg)
                 "akar_logs" -> AkarLogs
                 "akar_settings" -> AkarSettings
+                "processes" -> Processes
                 else -> Home
             }
         }
@@ -305,6 +308,9 @@ fun LarasApp(
                     entry<Route.Unduh> { route -> UnduhScreen(onBack = back, pendingUri = route.pendingUri) }
                     entry<Route.Changed> {
                         ChangedScreen(prefs, viewModel, onResetAll = viewModel::resetAll, onBack = back)
+                    }
+                    entry<Route.Processes> {
+                        ProcessesScreen(onBack = back)
                     }
                 },
             )

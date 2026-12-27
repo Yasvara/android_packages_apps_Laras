@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BlurOn
@@ -121,6 +123,59 @@ fun SystemGroup.tone(): BadgeTone {
         0 -> BadgeTone(c.primaryContainer, c.onPrimaryContainer)
         1 -> BadgeTone(c.secondaryContainer, c.onSecondaryContainer)
         else -> BadgeTone(c.tertiaryContainer, c.onTertiaryContainer)
+    }
+}
+
+/**
+ * The colours of a home card: its tinted [surface], the [art] pair to draw on it, and the
+ * [title] and [summary] text colours. All are chosen against the composited surface.
+ */
+data class TileTone(val surface: Color, val art: BadgeTone, val title: Color, val summary: Color)
+
+/** WCAG 2.x contrast ratio between two opaque colours. */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+private const val TILE_TINT_MAX = 0.32f
+private const val TILE_TINT_MIN = 0.08f
+private const val TILE_TEXT_CONTRAST = 4.5f
+
+/**
+ * A group's home-card colours over [base]. Material's 2025 dynamic schemes may hand out a *light*
+ * container in the dark theme (yellow tertiary hues: tertiaryContainer tone ~90 with a dark
+ * onTertiaryContainer). Tinting [base] with such a container at a fixed alpha lands on a muddy
+ * mid-tone where neither the light text nor the dark on-container glyph can be read. So the tint
+ * backs off until the text keeps WCAG AA contrast, and the art pair flips when its content colour
+ * would vanish into the card.
+ */
+@Composable
+fun SystemGroup.tileTone(base: Color): TileTone {
+    val c = MaterialTheme.colorScheme
+    val tone = tone()
+    return remember(tone, base, c.onSurface, c.onSurfaceVariant) {
+        var alpha = TILE_TINT_MAX
+        var surface = tone.container.copy(alpha = alpha).compositeOver(base)
+        while (alpha > TILE_TINT_MIN &&
+            (contrastRatio(c.onSurfaceVariant, surface) < TILE_TEXT_CONTRAST ||
+                contrastRatio(c.onSurface, surface) < TILE_TEXT_CONTRAST)
+        ) {
+            alpha -= 0.02f
+            surface = tone.container.copy(alpha = alpha).compositeOver(base)
+        }
+        val art = if (contrastRatio(tone.content, surface) >= contrastRatio(tone.container, surface)) {
+            tone
+        } else {
+            BadgeTone(container = tone.content, content = tone.container)
+        }
+        val summary = if (contrastRatio(c.onSurfaceVariant, surface) >= TILE_TEXT_CONTRAST) {
+            c.onSurfaceVariant
+        } else {
+            c.onSurface.copy(alpha = 0.85f).compositeOver(surface)
+        }
+        TileTone(surface, art, c.onSurface, summary)
     }
 }
 
