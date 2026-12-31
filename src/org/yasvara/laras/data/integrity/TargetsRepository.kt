@@ -72,13 +72,10 @@ class TargetsRepository(private val context: Context, private val store: SecureS
                 .toSet()
         }.getOrDefault(setOf(GMS, "com.android.vending", "com.google.android.gsf"))
 
-        /** Wallets, banks and payment apps that check attestation. */
-        val KNOWN = DEFAULTS + setOf(
-            "com.google.android.apps.nbu.paisa.user", "id.dana", "ovo.id", "com.telkom.mwallet",
-            "com.gojek.app", "com.grabtaxi.passenger", "com.shopee.id", "com.tokopedia.tkpd",
-            "id.co.bri.brimo", "id.bmri.livin", "com.bca", "src.com.bni", "id.co.bca.blu",
-            "com.jago.digitalBanking", "com.btpn.dc", "id.co.seabank.android",
-            "com.paypal.android.p2pmobile", "com.revolut.revolut", "com.transferwise.android",
-        )
+        /**
+         * Wallets, banks and payment apps that check attestation — sourced directly from the
+         * Rust SSOT ({@code contract.rs -> YasvaraIntegrityContract.DEFAULT_TRICKY_TARGETS_TEXT}).
+         */
+        val KNOWN: Set<String> = DEFAULTS
     }
 }
