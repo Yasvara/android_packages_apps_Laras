@@ -83,7 +83,13 @@ class SaringRepository(private val context: Context) {
     fun setLayer(layer: String, on: Boolean) {
         val service = service() ?: return
         try {
-            if (layer == BROWSER && on) service.setList("browsers", browsers().toTypedArray())
+            if (layer == BROWSER && on) {
+                val desired = browsers()
+                val current = service.getList("browsers").toSet()
+                if (current != desired.toSet()) {
+                    service.setList("browsers", desired.toTypedArray())
+                }
+            }
             service.setLayer(layer, on)
         } catch (e: Exception) {
             // The screen reloads and shows what the service holds.
@@ -162,7 +168,16 @@ class SaringRepository(private val context: Context) {
 
     /** Stores the owner's decision on a name; null forgets it. Returns false for a bad name. */
     fun setOwnerRule(name: String, allow: Boolean?): Boolean {
-        val clean = name.trim().lowercase().removePrefix("*.").removeSuffix(".")
+        val clean = name.trim().lowercase()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("[*.]")
+            .removePrefix("*.")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore(':')
+            .removeSuffix(".")
         if (!NAME.matches(clean)) return false
         val rules = prefs.getStringSet("owner", emptySet()).orEmpty()
             .filterTo(HashSet()) { it.drop(1) != clean }
@@ -178,12 +193,14 @@ class SaringRepository(private val context: Context) {
     }
 
     /** Sites that may open windows and ask to notify in a managed browser. */
-    fun setSites(sites: List<String>) {
-        val service = service() ?: return
-        try {
+    fun setSites(sites: List<String>): Boolean {
+        val service = service() ?: return false
+        return try {
             service.setList("popups", sites.toTypedArray())
             service.setList("notifications", sites.toTypedArray())
+            true
         } catch (e: Exception) {
+            false
         }
     }
 

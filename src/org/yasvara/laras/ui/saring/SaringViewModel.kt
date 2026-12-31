@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.yasvara.laras.data.saring.Category
 import org.yasvara.laras.data.saring.CategoryState
 import org.yasvara.laras.data.saring.OwnerRule
@@ -52,6 +54,7 @@ data class SaringUi(
 
 class SaringViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = SaringRepository(app)
+    private val opMutex = Mutex()
     private val _state = MutableStateFlow(SaringUi())
     val state: StateFlow<SaringUi> = _state.asStateFlow()
 
@@ -131,13 +134,23 @@ class SaringViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSite(site: String, allowed: Boolean) = run {
-        val clean = site.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/')
-        if (clean.isEmpty() || !clean.contains('.')) return@run Notice.BAD_NAME
-        val pattern = if (clean.startsWith("[*.]")) clean else "[*.]$clean"
+        val clean = site.trim().lowercase()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("[*.]")
+            .removePrefix("*.")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore(':')
+            .trimEnd('.')
+        if (clean.isEmpty() || !clean.contains('.') || clean.any { it.isWhitespace() || it == '=' || it == '\n' || it == '\r' }) {
+            return@run Notice.BAD_NAME
+        }
+        val pattern = "[*.]$clean"
         val now = repository.sites().toMutableSet()
-        if (allowed) now += pattern else now -= setOf(pattern, site)
-        repository.setSites(now.sorted())
-        null
+        if (allowed) now += pattern else now -= setOf(pattern, site, clean)
+        if (repository.setSites(now.sorted())) null else Notice.BAD_NAME
     }
 
     fun setExempt(packageName: String, exempt: Boolean) = run {
@@ -164,42 +177,44 @@ class SaringViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun run(block: () -> Notice?) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (!repository.available) {
-                if (LarasUiPreview.isActive(getApplication())) {
-                    val cur = _state.value
-                    _state.value = previewSaringUi(
-                        names = if (cur.isPreview) cur.names else true,
-                        pausedUntil = if (cur.isPreview) cur.stats.pausedUntil else 0L,
-                    ).copy(isPreview = true)
-                } else {
-                    _state.value = SaringUi(available = false, loading = false)
+            opMutex.withLock {
+                if (!repository.available) {
+                    if (LarasUiPreview.isActive(getApplication())) {
+                        val cur = _state.value
+                        _state.value = previewSaringUi(
+                            names = if (cur.isPreview) cur.names else true,
+                            pausedUntil = if (cur.isPreview) cur.stats.pausedUntil else 0L,
+                        ).copy(isPreview = true)
+                    } else {
+                        _state.value = SaringUi(available = false, loading = false)
+                    }
+                    return@withLock
                 }
-                return@launch
-            }
-            val notice = block()
-            val log = repository.log()
-            _state.update {
-                SaringUi(
-                    available = true,
-                    loading = false,
-                    names = repository.layer(SaringRepository.NAMES),
-                    browser = repository.layer(SaringRepository.BROWSER),
-                    web = repository.layer(SaringRepository.WEB),
-                    dnsEncrypted = repository.layer(SaringRepository.DNS_ENCRYPTED),
-                    safesearch = repository.layer(SaringRepository.SAFESEARCH),
-                    radioGuard = repository.layer(SaringRepository.RADIO_GUARD),
-                    boost = repository.layer(SaringRepository.BOOST),
-                    ceir = repository.ceirStatus(),
-                    stats = repository.stats(),
-                    categories = repository.categories(),
-                    owner = repository.ownerRules(),
-                    sites = repository.sites(),
-                    apps = repository.apps(log),
-                    log = log,
-                    busy = false,
-                    notice = notice ?: it.notice,
-                    isPreview = false,
-                )
+                val notice = block()
+                val log = repository.log()
+                _state.update {
+                    SaringUi(
+                        available = true,
+                        loading = false,
+                        names = repository.layer(SaringRepository.NAMES),
+                        browser = repository.layer(SaringRepository.BROWSER),
+                        web = repository.layer(SaringRepository.WEB),
+                        dnsEncrypted = repository.layer(SaringRepository.DNS_ENCRYPTED),
+                        safesearch = repository.layer(SaringRepository.SAFESEARCH),
+                        radioGuard = repository.layer(SaringRepository.RADIO_GUARD),
+                        boost = repository.layer(SaringRepository.BOOST),
+                        ceir = repository.ceirStatus(),
+                        stats = repository.stats(),
+                        categories = repository.categories(),
+                        owner = repository.ownerRules(),
+                        sites = repository.sites(),
+                        apps = repository.apps(log),
+                        log = log,
+                        busy = false,
+                        notice = notice ?: it.notice,
+                        isPreview = false,
+                    )
+                }
             }
         }
     }

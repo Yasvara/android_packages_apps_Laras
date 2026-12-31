@@ -306,7 +306,7 @@ fun SaringScreen(
                         title = stringResource(R.string.saring_web_title),
                         summary = stringResource(R.string.saring_web_summary),
                         checked = ui.web,
-                        enabled = ui.stats.names > 0,
+                        enabled = ui.web || ui.stats.names > 0,
                         shape = groupedShape(0, 2),
                         onCheckedChange = viewModel::setWeb,
                     )
