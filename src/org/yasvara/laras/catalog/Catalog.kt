@@ -390,15 +390,15 @@ object Prefs {
     // default. The keys are read by the framework (android.security.yasvara.YasvaraSuperUser),
     // except secureWindows, which the platform reads directly.
     val suSecureWindows = SwitchPref(Namespace.SECURE, "disable_secure_windows", false)
-    val suHideCaptureStatus = SwitchPref(Namespace.SECURE, "yasvara_su_hide_capture_status", false)
-    val suSpoofEncrypted = SwitchPref(Namespace.SECURE, "yasvara_su_spoof_encrypted", false)
-    val suAllowDowngrade = SwitchPref(Namespace.SECURE, "yasvara_su_allow_downgrade", false)
-    val suDisableSigVerify = SwitchPref(Namespace.SECURE, "yasvara_su_disable_sigverify", false)
-    val suBypassMinSdk = SwitchPref(Namespace.SECURE, "yasvara_su_bypass_min_sdk", false)
-    val suDisablePkgVerify = SwitchPref(Namespace.SECURE, "yasvara_su_disable_pkgverify", false)
-    val suAllowReplaceSystem = SwitchPref(Namespace.SECURE, "yasvara_su_allow_replace_system", false)
-    val suNoStorageRestrict = SwitchPref(Namespace.SECURE, "yasvara_su_no_storage_restrict", false)
-    val suAllowTestOnly = SwitchPref(Namespace.SECURE, "yasvara_su_allow_test_only", false)
+    val suHideCaptureStatus = SwitchPref(Namespace.SECURE, "yasvara_hide_capture_status", false)
+    val suSpoofEncrypted = SwitchPref(Namespace.SECURE, "yasvara_spoof_encrypted", false)
+    val suAllowDowngrade = SwitchPref(Namespace.SECURE, "yasvara_allow_downgrade", false)
+    val suDisableSigVerify = SwitchPref(Namespace.SECURE, "yasvara_disable_sigverify", false)
+    val suBypassMinSdk = SwitchPref(Namespace.SECURE, "yasvara_bypass_min_sdk", false)
+    val suDisablePkgVerify = SwitchPref(Namespace.SECURE, "yasvara_disable_pkgverify", false)
+    val suAllowReplaceSystem = SwitchPref(Namespace.SECURE, "yasvara_allow_replace_system", false)
+    val suNoStorageRestrict = SwitchPref(Namespace.SECURE, "yasvara_no_storage_restrict", false)
+    val suAllowTestOnly = SwitchPref(Namespace.SECURE, "yasvara_allow_test_only", false)
     /** Stops NFC/SE services & HALs when NFC is OFF (~54 MB PSS); wakes on QS/Settings/Tempel tap. */
     val nfcSleep = SwitchPref(Namespace.GLOBAL, "yasvara_nfc_sleep", true)
     /** Opt-in NXP SN220T hardware StrongBox backup (default OFF = 0 KB overhead; reboot required). */
